@@ -44,12 +44,14 @@ export default function OrdersPage() {
     return e
   }
 
+  // An empty select is not a validation error, so its placeholder has to say why
+  // there is nothing to choose.
   const fields = [
-    { name: 'productId', label: 'Product', type: 'select', options: products.map((p) => ({ value: p.id, label: p.name })) },
-    { name: 'vendorId', label: 'Vendor', type: 'select', options: vendors.map((v) => ({ value: v.id, label: v.name })) },
-    { name: 'quantity', label: 'Quantity', type: 'number', props: { min: 1 } },
-    { name: 'date', label: 'Date', type: 'date', props: { max: today() } },
-    { name: 'status', label: 'Status', type: 'select', options: STATUS },
+    { name: 'productId', label: 'Product', type: 'select', required: true, placeholder: products.length ? 'Choose a product…' : 'No products yet — add one first', options: products.map((p) => ({ value: p.id, label: p.name })) },
+    { name: 'vendorId', label: 'Vendor', type: 'select', required: true, placeholder: vendors.length ? 'Choose a vendor…' : 'No vendors yet — add one first', options: vendors.map((v) => ({ value: v.id, label: v.name })) },
+    { name: 'quantity', label: 'Quantity', type: 'number', required: true, hint: 'Units in this order', props: { min: 1 } },
+    { name: 'date', label: 'Order date', type: 'date', required: true, props: { max: today() } },
+    { name: 'status', label: 'Status', type: 'select', required: true, hint: 'Delivered takes units out of stock, returned puts them back, pending touches neither', options: STATUS },
   ]
   const close = () => { setPanel(null); if (params.get('new')) setParams({}) }
 
@@ -74,7 +76,23 @@ export default function OrdersPage() {
     { key: 'product', label: 'Product' },
     { key: 'vendor', label: 'Vendor' },
     { key: 'quantity', label: 'Qty', right: true },
-    { key: 'sales', label: 'Sales', right: true, render: (o) => formatCurrency(o.sales) },
+    // The money comes off the order's own snapshot, so the price it was booked at
+    // is shown next to it — otherwise a repriced product makes this row look wrong.
+    {
+      key: 'sales',
+      label: 'Sales',
+      right: true,
+      render: (o) => (
+        <span className="whitespace-nowrap">
+          {formatCurrency(o.sales)}
+          {o.unitPrice != null && (
+            <span className="ml-1.5 text-[11px] text-mute" title={`Booked at ${formatCurrency(o.unitPrice)} a unit. Repricing the product does not change this order.`}>
+              @ {formatCurrency(o.unitPrice)}
+            </span>
+          )}
+        </span>
+      ),
+    },
     { key: 'profit', label: 'Profit', right: true, render: (o) => <span className={o.profit >= 0 ? 'text-ok' : 'text-bad'}>{formatCurrency(o.profit)}</span> },
     { key: 'status', label: 'Status', render: (o) => <Badge tone={TONE[o.status]}><span className="h-1.5 w-1.5 rounded-full bg-current opacity-60" />{titleCase(o.status)}</Badge> },
     { ...ACTIONS_COL, render: (o) => <RowActions onEdit={() => setPanel({ item: o })} onDelete={() => remove(o)} /> },

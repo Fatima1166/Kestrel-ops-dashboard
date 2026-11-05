@@ -152,3 +152,38 @@ describe('liveMetrics recalculation', () => {
     expect(m.cur.sales).toBe(540) // but contributes no money
   })
 })
+
+// The five cards read cur, their sparklines read trend. Two code paths, one set of
+// definitions: if a rule is changed in summarize() but not in getSalesTrend(), the
+// card and the line under it start telling different stories on the same screen.
+describe('each card agrees with its own sparkline', () => {
+  const m = metrics()
+  const sum = (key) => m.trend.reduce((s, d) => s + d[key], 0)
+
+  it('totals the same money over the daily buckets', () => {
+    expect(sum('sales')).toBe(m.cur.sales)
+    expect(sum('pipeline')).toBe(m.cur.pipeline)
+    expect(sum('loss')).toBe(m.cur.loss)
+    expect(sum('profit')).toBe(m.cur.netProfit) // returned COGS is charged per day too
+  })
+
+  it('counts the same orders', () => {
+    expect(sum('count')).toBe(m.cur.count)
+  })
+
+  it('splits the Orders card into statuses that add up to it', () => {
+    expect(m.cur.delivered + m.cur.pending + m.cur.returned).toBe(m.cur.count)
+  })
+
+  it('derives every unit-economics stat from the numbers the cards show', () => {
+    const { cur, derived } = m
+    expect(derived.aov).toBeCloseTo(cur.sales / cur.delivered, 6)
+    expect(derived.marginPct).toBeCloseTo((cur.netProfit / cur.sales) * 100, 6)
+    expect(derived.returnRate).toBeCloseTo((cur.returned / cur.count) * 100, 6)
+    const shipped = m.orders.filter((o) => o.status === 'delivered').reduce((s, o) => s + o.quantity, 0)
+    const stocked = products.reduce((s, p) => s + p.stock, 0)
+    expect(derived.soldUnits).toBe(shipped)
+    expect(derived.stockUnits).toBe(stocked)
+    expect(derived.sellThroughPct).toBeCloseTo((shipped / (shipped + stocked)) * 100, 6)
+  })
+})

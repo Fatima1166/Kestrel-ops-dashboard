@@ -8,10 +8,11 @@ import { formatCurrency, formatPercent } from '../utils/format.js'
 const LOW_STOCK = 10
 
 const FIELDS = [
-  { name: 'name', label: 'Name' },
-  { name: 'costPrice', label: 'Cost Price (Rs)', type: 'number' },
-  { name: 'sellingPrice', label: 'Selling Price (Rs)', type: 'number' },
-  { name: 'stock', label: 'Stock', type: 'number' },
+  { name: 'name', label: 'Product name', required: true, props: { placeholder: 'e.g. Wireless Earbuds' } },
+  { name: 'costPrice', label: 'Cost price (Rs)', type: 'number', required: true, props: { step: 'any', placeholder: 'e.g. 4500' } },
+  { name: 'sellingPrice', label: 'Selling price (Rs)', type: 'number', required: true, props: { step: 'any', placeholder: 'e.g. 6000' } },
+  // the one field that is not obvious: it moves by itself as orders change status
+  { name: 'stock', label: 'Stock on hand', type: 'number', required: true, hint: 'Units on the shelf. Delivered orders reduce it, returns put them back.', props: { step: '1', placeholder: 'e.g. 40' } },
 ]
 const EMPTY = { name: '', costPrice: '', sellingPrice: '', stock: '' }
 const margin = (p) => (p.sellingPrice ? ((p.sellingPrice - p.costPrice) / p.sellingPrice) * 100 : 0)
@@ -19,7 +20,7 @@ const stockState = (p) => (p.stock === 0 ? 'out' : p.stock <= LOW_STOCK ? 'low' 
 const initials = (name) => name.split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase()
 // 50 units reads as a full shelf; anything above is capped so the meter stays comparable.
 const stockPct = (p) => Math.min(100, (p.stock / 50) * 100)
-const STOCK_COLOR = { in: '#0F9D77', low: '#B4690E', out: '#D64550' }
+const STOCK_COLOR = { in: '#477A63', low: '#B9752F', out: '#C94F45' }
 const STOCK_FILTER = [
   { value: 'in', label: `In stock (over ${LOW_STOCK})` },
   { value: 'low', label: `Low (1–${LOW_STOCK})` },

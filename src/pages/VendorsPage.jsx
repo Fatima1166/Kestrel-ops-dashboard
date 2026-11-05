@@ -27,10 +27,18 @@ export default function VendorsPage() {
     }),
     [vendors, orders, products]
   )
+  // Labels carry the unit and the optional-ness the validator enforces, so nobody
+  // has to submit a blank form to learn what a field is for.
   const fields = [
-    { name: 'name', label: 'Name' },
-    { name: 'contact', label: 'Contact' },
-    { name: 'suppliedProductIds', label: 'Products Supplied', type: 'multi', options: products.map((p) => ({ value: p.id, label: p.name })) },
+    { name: 'name', label: 'Vendor name', required: true, props: { placeholder: 'e.g. TechSource Traders' } },
+    { name: 'contact', label: 'Phone or email', required: true, hint: 'How the team reaches this supplier', props: { placeholder: 'e.g. 0300 1234567' } },
+    {
+      name: 'suppliedProductIds',
+      label: 'Products supplied',
+      type: 'multi',
+      hint: 'Optional — tick the catalogue items this vendor sells you',
+      options: products.map((p) => ({ value: p.id, label: p.name })),
+    },
   ]
 
   const save = (v) => {

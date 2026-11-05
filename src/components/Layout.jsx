@@ -8,16 +8,23 @@ import { formatDate, timeAgo } from '../utils/format.js'
 
 const SW = 1.75
 
+// One place for the product name: the sidebar lockup, the topbar line and the
+// logomark label all read it, so a rename cannot leave half the app on the old
+// title. index.html's <title> is the other half and has to match.
+// The brand stands alone here, so the descriptor under it says what the tool is.
+const BRAND = 'Ledgerline'
+const DESCRIPTOR = 'Operations Dashboard'
+
 // Restrained geometric logomark: brand tile with an abstract signal glyph, no mascots.
 function Logomark() {
   return (
-    <svg viewBox="0 0 32 32" className="h-8 w-8 shrink-0" role="img" aria-label="Acme Co.">
+    <svg viewBox="0 0 32 32" className="h-8 w-8 shrink-0" role="img" aria-label={BRAND}>
       <rect width="32" height="32" rx="8" fill="url(#mark-bg)" />
       <path d="M9 21.5V14M16 21.5V9.5M23 21.5v-4.5" stroke="#fff" strokeWidth="2.5" strokeLinecap="round" opacity="0.92" />
       <defs>
         <linearGradient id="mark-bg" x1="0" y1="0" x2="32" y2="32" gradientUnits="userSpaceOnUse">
-          <stop stopColor="#2F5BEA" />
-          <stop offset="1" stopColor="#0A1526" />
+          <stop stopColor="#D4834F" />
+          <stop offset="1" stopColor="#91421F" />
         </linearGradient>
       </defs>
     </svg>
@@ -44,8 +51,8 @@ function Sidebar() {
       <div className="flex items-center gap-2.5 px-3 py-5 md:px-5">
         <Logomark />
         <span className="hidden leading-tight md:inline">
-          <span className="block text-[14px] font-semibold tracking-[-0.01em] text-ink">Acme Co.</span>
-          <span className="block text-[11px] text-mute">Operations</span>
+          <span className="block text-[14px] font-semibold tracking-[-0.01em] text-ink">{BRAND}</span>
+          <span className="block text-[11px] text-mute">{DESCRIPTOR}</span>
         </span>
       </div>
       <nav aria-label="Main navigation" className="flex-1 py-1">
@@ -106,7 +113,7 @@ function TopBar() {
     <header className="sticky top-0 z-30 flex h-16 items-center justify-between border-b border-line bg-card/85 px-6 backdrop-blur-md">
       <div className="min-w-0">
         <h2 className="truncate text-[15px] font-semibold tracking-[-0.01em] text-ink">{TITLES[pathname] ?? 'Dashboard'}</h2>
-        <p className="hidden text-[11px] text-mute sm:block">Acme Co. · operations console</p>
+        <p className="hidden text-[11px] text-mute sm:block">{BRAND} · operations console</p>
       </div>
       <div className="flex items-center gap-3">
         <span className="hidden items-center gap-2 lg:inline-flex">

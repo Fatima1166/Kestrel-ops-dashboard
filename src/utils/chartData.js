@@ -3,9 +3,14 @@ import { endOfDay, format, parseISO, startOfDay, subDays } from 'date-fns'
 const byId = (list) => Object.fromEntries(list.map((x) => [x.id, x]))
 
 export function calc(order, product) {
-  const sales = product ? order.quantity * product.sellingPrice : 0
-  const cost = product ? order.quantity * product.costPrice : 0
-  return { sales, cost, profit: sales - cost }
+  // A booked order carries the unit prices it was recorded at, so repricing a
+  // product later cannot rewrite past sales. Rows imported before that field
+  // existed (and hand-written payloads without it) fall back to the catalogue.
+  const price = order.unitPrice ?? (product ? product.sellingPrice : 0)
+  const cost = order.unitCost ?? (product ? product.costPrice : 0)
+  const sales = order.quantity * price
+  const totalCost = order.quantity * cost
+  return { sales, cost: totalCost, profit: sales - totalCost }
 }
 
 // Metric rules (shared by the KPI cards, charts and reports):
@@ -125,18 +130,6 @@ export function rangeWindow(range, now = new Date()) {
 }
 
 const round2 = (n) => Math.round((n || 0) * 100) / 100
-
-// Trailing moving average over a fixed window. Emits `null` for the first
-// (window - 1) points so the line visibly starts only once it has enough data
-// instead of smoothing the leading days with fewer samples.
-export function withMovingAverage(rows, { key = 'sales', window = 7, out = 'ma' } = {}) {
-  return rows.map((row, i) => {
-    if (i < window - 1) return { ...row, [out]: null }
-    let sum = 0
-    for (let j = i - window + 1; j <= i; j++) sum += rows[j][key]
-    return { ...row, [out]: round2(sum / window) }
-  })
-}
 
 // Per-product rollup that powers the analytics charts (margin scatter,
 // days-to-stockout, return rate, Pareto). One pass, every number derived from

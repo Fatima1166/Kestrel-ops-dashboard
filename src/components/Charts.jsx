@@ -10,20 +10,20 @@ import { formatCompact, formatCurrency, formatDate, formatDuration, formatPercen
 const cx = (...c) => c.filter(Boolean).join(' ')
 const SW = 1.75
 
-// One restrained hue per idea: brand blue for revenue, teal-green for profit,
-// amber for the unbilled pipeline, slate for cost, red for write-offs.
+// One restrained hue per idea: terracotta for revenue, sage for profit,
+// amber for the unbilled pipeline, warm taupe for cost, red for write-offs.
 export const C = {
-  sales: '#2F5BEA',
-  profit: '#0F9D77',
-  cost: '#8592A8',
-  pipeline: '#B4690E',
-  loss: '#D64550',
-  grid: '#EDF1F7',
-  axis: '#8592A8',
-  track: '#F1F4FA',
+  sales: '#B85C2D',
+  profit: '#477A63',
+  cost: '#988575',
+  pipeline: '#B9752F',
+  loss: '#C94F45',
+  grid: '#EFE5D9',
+  axis: '#988575',
+  track: '#F4EDE4',
 }
 // Donut slices stay within one analogous family pair so the wheel reads as a set.
-export const PALETTE = ['#2F5BEA', '#0F9D77', '#B4690E', '#6B5BD2', '#0E7C86', '#8592A8', '#D64550', '#5B6B7F']
+export const PALETTE = ['#B85C2D', '#477A63', '#D18A3D', '#7F6959', '#C47762', '#988575', '#C94F45', '#526B5C']
 
 export const AXIS = { tick: { fontSize: 11, fill: C.axis }, tickLine: false, axisLine: false, tickMargin: 10 }
 const LEGEND = { iconType: 'circle', iconSize: 7, wrapperStyle: { paddingTop: 10, fontSize: 12 } }
@@ -144,6 +144,12 @@ export function Delta({ delta, good }) {
 
 // Definitions live in utils/metrics.js#liveMetrics: one pass over the orders for
 // the whole page, so a KPI, its sparkline and the charts always agree.
+// The Orders card counts every status, so the hint has to name all three or the
+// split under it looks like it does not add up. Returned is only listed when a
+// window actually has one, to keep the hint inside the card width.
+const orderSplit = (c) =>
+  [`${c.delivered} delivered`, `${c.pending} pending`, c.returned ? `${c.returned} returned` : null].filter(Boolean).join(' / ')
+
 export function KPICards() {
   const { metrics, range, now, dayPct } = useData()
   const { cur, prev, today, trend, rangeLabel } = metrics
@@ -152,7 +158,7 @@ export function KPICards() {
     { label: 'Net Profit', hint: 'after returned COGS', fmt: formatCurrency, now: cur.netProfit, was: prev.netProfit, spark: 'profit', color: C.profit, icon: Wallet },
     { label: 'Pending Pipeline', hint: 'booked, not shipped', fmt: formatCurrency, now: cur.pipeline, was: prev.pipeline, spark: 'pipeline', color: C.pipeline, icon: Clock },
     { label: 'Total Loss', hint: 'returns + negative margin', fmt: formatCurrency, now: cur.loss, was: prev.loss, spark: 'loss', color: C.loss, icon: ArrowDownRight, inverse: true },
-    { label: 'Orders', hint: `${cur.delivered} delivered / ${cur.pending} pending`, fmt: (n) => Math.round(n).toLocaleString('en-US'), now: cur.count, was: prev.count, spark: 'count', color: C.sales, icon: ShoppingCart },
+    { label: 'Orders', hint: orderSplit(cur), fmt: (n) => Math.round(n).toLocaleString('en-US'), now: cur.count, was: prev.count, spark: 'count', color: C.sales, icon: ShoppingCart },
   ]
   return (
     <div>
@@ -354,12 +360,12 @@ export function ProfitLossChart() {
         <BarChart data={data} margin={{ top: 8, right: 10, left: 0, bottom: 0 }}>
           <defs>
             <linearGradient id="bar-profit" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#12B98B" />
-              <stop offset="100%" stopColor="#0B7F61" />
+              <stop offset="0%" stopColor="#63977B" />
+              <stop offset="100%" stopColor="#37644F" />
             </linearGradient>
             <linearGradient id="bar-loss" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#E2606A" />
-              <stop offset="100%" stopColor="#B4303B" />
+              <stop offset="0%" stopColor="#D87568" />
+              <stop offset="100%" stopColor="#A93F37" />
             </linearGradient>
           </defs>
           <CartesianGrid vertical={false} stroke={C.grid} />
@@ -464,12 +470,12 @@ export function TopProductsChart() {
         <BarChart data={data} layout="vertical" margin={{ top: 4, right: 54, left: 0, bottom: 4 }}>
           <defs>
             <linearGradient id="bar-revenue" x1="0" y1="0" x2="1" y2="0">
-              <stop offset="0%" stopColor="#1D44C0" />
-              <stop offset="100%" stopColor="#4F7CF5" />
+              <stop offset="0%" stopColor="#91421F" />
+              <stop offset="100%" stopColor="#D4834F" />
             </linearGradient>
           </defs>
           <XAxis type="number" hide />
-          <YAxis type="category" dataKey="name" width={122} {...AXIS} tick={{ ...AXIS.tick, fill: '#42506A' }} tickFormatter={(n) => truncate(n, 16)} />
+          <YAxis type="category" dataKey="name" width={122} {...AXIS} tick={{ ...AXIS.tick, fill: '#6A5546' }} tickFormatter={(n) => truncate(n, 16)} />
           <Tooltip content={<ChartTooltip />} cursor={{ fill: C.track }} />
           <Bar
             dataKey="revenue"
@@ -487,7 +493,7 @@ export function TopProductsChart() {
               position="right"
               formatter={formatCompact}
               offset={12}
-              style={{ fontSize: 11, fill: '#42506A', fontWeight: 600 }}
+              style={{ fontSize: 11, fill: '#6A5546', fontWeight: 600 }}
             />
           </Bar>
         </BarChart>
@@ -585,7 +591,7 @@ export function StockoutChart() {
       <ResponsiveContainer width="100%" height="100%">
         <BarChart data={data} layout="vertical" margin={{ top: 4, right: 48, left: 0, bottom: 4 }}>
           <XAxis type="number" hide />
-          <YAxis type="category" dataKey="name" width={122} {...AXIS} tick={{ ...AXIS.tick, fill: '#42506A' }} tickFormatter={(n) => truncate(n, 16)} />
+          <YAxis type="category" dataKey="name" width={122} {...AXIS} tick={{ ...AXIS.tick, fill: '#6A5546' }} tickFormatter={(n) => truncate(n, 16)} />
           <ReferenceLine x={14} stroke={C.loss} strokeOpacity={0.5} strokeDasharray="4 4" />
           <Bar dataKey="days" name="Days left" radius={[0, 6, 6, 0]} maxBarSize={16} animationDuration={motion ? 800 : 0} animationEasing="ease-out">
             {data.map((d) => (
@@ -596,7 +602,7 @@ export function StockoutChart() {
               position="right"
               formatter={(v) => `${Math.round(v)}d`}
               offset={10}
-              style={{ fontSize: 11, fill: '#42506A', fontWeight: 600 }}
+              style={{ fontSize: 11, fill: '#6A5546', fontWeight: 600 }}
             />
           </Bar>
           <Tooltip content={<DataTooltip rows={[{ key: 'days', label: 'Runway', fmt: (n) => `${n.toFixed(0)} days` }, { key: 'stock', label: 'Units in stock', fmt: (n) => `${n} in stock` }]} />} cursor={{ fill: C.track }} />
@@ -640,7 +646,7 @@ export function ReturnRateChart() {
 // Bars = per-product revenue, line = running share of total. If the cumulative
 // curve is already past 80% after two or three bars, the business leans on a
 // handful of SKUs and the tail is dead weight.
-const ABC_COLORS = { A: C.sales, B: '#6B5BD2', C: C.cost }
+const ABC_COLORS = { A: C.sales, B: '#477A63', C: C.cost }
 export function ParetoChart() {
   const { products, filteredOrders, range } = useData()
   const data = useMemo(() => getPareto(filteredOrders, products, range), [filteredOrders, products, range])

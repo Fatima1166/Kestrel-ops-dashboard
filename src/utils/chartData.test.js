@@ -43,6 +43,14 @@ describe('calc', () => {
   it('returns zeros when the product is gone', () => {
     expect(calc(order(), undefined)).toEqual({ sales: 0, cost: 0, profit: 0 })
   })
+
+  it('reads the prices recorded on the order, so repricing cannot rewrite history', () => {
+    expect(calc(order({ quantity: 2, unitPrice: 120, unitCost: 90 }), products[0])).toEqual({ sales: 240, cost: 180, profit: 60 })
+  })
+
+  it('falls back to the catalogue when an older row carries no snapshot', () => {
+    expect(calc(order({ quantity: 2, unitPrice: undefined }), products[0])).toEqual({ sales: 300, cost: 200, profit: 100 })
+  })
 })
 
 describe('summarize', () => {
@@ -50,6 +58,12 @@ describe('summarize', () => {
     const t = summarize([order()], products)
     expect(t).toMatchObject({ sales: 300, cost: 200, grossProfit: 100, netProfit: 100, pipeline: 0, loss: 0, returnedCost: 0 })
     expect(t).toMatchObject({ count: 1, delivered: 1, pending: 0, returned: 0 })
+  })
+
+  it('holds booked figures steady when catalogue prices change later', () => {
+    const booked = [order({ unitPrice: 150, unitCost: 100 })]
+    const repriced = products.map((p) => ({ ...p, costPrice: p.costPrice * 3, sellingPrice: p.sellingPrice * 3 }))
+    expect(summarize(booked, repriced)).toMatchObject({ sales: 300, cost: 200, grossProfit: 100 })
   })
 
   it('keeps pending revenue out of sales and puts it in the pipeline', () => {

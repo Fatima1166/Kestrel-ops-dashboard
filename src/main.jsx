@@ -2,15 +2,21 @@ import React from 'react'
 import ReactDOM from 'react-dom/client'
 import { BrowserRouter } from 'react-router-dom'
 import App from './App.jsx'
+import ErrorBoundary from './components/ErrorBoundary.jsx'
 import { DataProvider } from './context/DataContext.jsx'
 import './index.css'
 
+// The boundary sits outside the provider on purpose: a malformed persisted
+// snapshot throws while the reducer is loading, and only a boundary above it
+// can turn that into a screen with a way out instead of a blank page.
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
     <BrowserRouter>
-      <DataProvider>
-        <App />
-      </DataProvider>
+      <ErrorBoundary>
+        <DataProvider>
+          <App />
+        </DataProvider>
+      </ErrorBoundary>
     </BrowserRouter>
   </React.StrictMode>
 )

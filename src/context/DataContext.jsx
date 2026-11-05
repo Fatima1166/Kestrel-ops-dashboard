@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useReducer,
 import { parseISO, setHours } from 'date-fns'
 import { clearState, loadState, parseState, saveState, STATE_KEY } from '../utils/storage'
 import { applyStockChanges, stockChangesFor } from '../utils/inventory'
+import { normalizeName } from '../utils/parse.js'
 import { dayProgress, liveMetrics } from '../utils/metrics'
 import { formatDate } from '../utils/format.js'
 import useNow from '../hooks/useNow.js'
@@ -20,18 +21,37 @@ function nextId(list, prefix) {
   return `${prefix}${max + 1}`
 }
 
-function reducer(state, action) {
+// A combined file carries names, not ids, because the row a name points at may
+// only be created in this same action. Matching is as forgiving as the parser's.
+const byName = (list, name) => list.find((x) => normalizeName(x.name) === normalizeName(name))?.id ?? null
+
+// Orders are stamped with the unit prices of the moment they are booked. Every
+// figure downstream reads the snapshot, so editing a product price never edits
+// history. A product that is gone keeps the prices already recorded.
+function withPrices(order, products) {
+  const p = products.find((x) => x.id === order.productId)
+  if (!p) return order
+  return { ...order, unitPrice: p.sellingPrice, unitCost: p.costPrice }
+}
+
+// Exported for tests: the reducer is the only place ids are minted, so the
+// combined-import rules are worth pinning down without rendering the provider.
+export function reducer(state, action) {
   const key = COLLECTION[action.entity]
   switch (action.type) {
     case 'ADD': {
-      const item = { ...action.payload, id: nextId(state[key], PREFIX[action.entity]) }
+      let item = { ...action.payload, id: nextId(state[key], PREFIX[action.entity]) }
+      if (action.entity === 'order') item = withPrices(item, state.products)
       const next = { ...state, [key]: [...state[key], item] }
       if (action.entity === 'order') next.products = applyStockChanges(state.products, stockChangesFor([item]))
       return next
     }
     case 'EDIT': {
       const before = state[key].find((x) => x.id === action.payload.id)
-      const after = { ...before, ...action.payload }
+      let after = { ...before, ...action.payload }
+      // Re-stamp only when the order moved to a different product; the prices it
+      // was booked at stay put for every other edit.
+      if (action.entity === 'order' && after.productId !== before?.productId) after = withPrices(after, state.products)
       const next = { ...state, [key]: state[key].map((x) => (x.id === after.id ? after : x)) }
       if (action.entity === 'order' && before) {
         // undo what the old version did to stock, then apply the new version
@@ -63,13 +83,40 @@ function reducer(state, action) {
       let list = state[key]
       const added = []
       for (const payload of action.payload) {
-        const item = { ...payload, id: nextId(list, PREFIX[action.entity]) }
+        let item = { ...payload, id: nextId(list, PREFIX[action.entity]) }
+        if (action.entity === 'order') item = withPrices(item, state.products)
         list = [...list, item]
         added.push(item)
       }
       const next = { ...state, [key]: list }
       if (action.entity === 'order') next.products = applyStockChanges(state.products, stockChangesFor(added))
       return next
+    }
+    case 'IMPORT_ALL': {
+      // One file, three entities. Resolved in dependency order against the lists
+      // as they grow, so a product created in this same action can be referenced.
+      const { products = [], vendors = [], orders = [] } = action.payload
+      let nextProducts = state.products
+      for (const p of products) nextProducts = [...nextProducts, { ...p, id: nextId(nextProducts, PREFIX.product) }]
+      let nextVendors = state.vendors
+      for (const v of vendors) {
+        const supplied = [...new Set((v.suppliedNames ?? []).map((n) => byName(nextProducts, n)).filter(Boolean))]
+        nextVendors = [...nextVendors, { name: v.name, contact: v.contact, suppliedProductIds: supplied, id: nextId(nextVendors, PREFIX.vendor) }]
+      }
+      let nextOrders = state.orders
+      const added = []
+      for (const o of orders) {
+        const productId = byName(nextProducts, o.productName)
+        const vendorId = byName(nextVendors, o.vendorName)
+        if (!productId || !vendorId) continue
+        const item = {
+          ...withPrices({ productId, vendorId, quantity: o.quantity, date: o.date, status: o.status }, nextProducts),
+          id: nextId(nextOrders, PREFIX.order),
+        }
+        nextOrders = [...nextOrders, item]
+        added.push(item)
+      }
+      return { products: applyStockChanges(nextProducts, stockChangesFor(added)), vendors: nextVendors, orders: nextOrders }
     }
     case 'RESTORE':
       return action.payload
@@ -124,10 +171,20 @@ export function DataProvider({ children }) {
   useEffect(() => () => clearTimeout(timer.current), [])
 
   // Another tab edited the data: adopt its snapshot so both windows show the same
-  // live numbers instead of diverging until one of them reloads.
+  // live numbers instead of diverging until one of them reloads. The takeover is
+  // last-write-wins, so it is offered with an Undo — the edits this tab is losing
+  // are one click away, and writing them back re-syncs the other tab too.
   useEffect(() => {
     const onStorage = (e) => {
       if (e.key !== STATE_KEY) return
+      const mine = latest.current
+      const undoTo = (snapshot) => ({
+        label: 'Undo',
+        onClick: () => {
+          dispatch({ type: 'RESTORE', payload: snapshot })
+          notify('Your version restored in every tab')
+        },
+      })
       // Another tab cleared everything: the key was removed, so the payload is null.
       // Treat that as a reset instead of an unusable snapshot.
       if (e.newValue === null) {
@@ -135,7 +192,7 @@ export function DataProvider({ children }) {
         persisted.current = JSON.stringify(emptyState)
         dispatch({ type: 'RESET' })
         setChangedAt(Date.now())
-        notify('All data cleared from another tab')
+        notify('All data cleared from another tab', undoTo(mine))
         return
       }
       const next = parseState(e.newValue)
@@ -145,7 +202,7 @@ export function DataProvider({ children }) {
       persisted.current = snapshot
       dispatch({ type: 'RESTORE', payload: next })
       setChangedAt(Date.now())
-      notify('Synced from another tab')
+      notify('Synced from another tab', undoTo(mine))
     }
     window.addEventListener('storage', onStorage)
     return () => window.removeEventListener('storage', onStorage)
