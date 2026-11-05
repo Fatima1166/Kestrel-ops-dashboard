@@ -178,6 +178,16 @@ export function getProductAnalytics(orders, products, days = 30) {
   })
 }
 
+// Products with at least one fulfilled (delivered or returned) order, ranked by
+// how often they come back. Powers the return-rate chart on the dashboard.
+export function getReturnRateByProduct(orders, products, days = 30) {
+  return getProductAnalytics(orders, products, days)
+    .filter((r) => r.delivered + r.returned > 0)
+    .map((r) => ({ name: r.name, returnRate: r.returnRate, returned: r.returned, delivered: r.delivered }))
+    .sort((a, b) => b.returnRate - a.returnRate)
+    .slice(0, 8)
+}
+
 // Pareto / ABC: products ranked by delivered revenue with the running share.
 // A = first 80% of revenue, B = up to 95%, C = the long tail.
 export function getPareto(orders, products, days = 30) {

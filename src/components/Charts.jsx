@@ -1,9 +1,9 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
-import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, LabelList, Legend, Pie, PieChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, ComposedChart, LabelList, Legend, Line, Pie, PieChart, ReferenceLine, ResponsiveContainer, Scatter, ScatterChart, Tooltip, XAxis, YAxis, ZAxis } from 'recharts'
 import { ArrowDownRight, ArrowUpRight, CalendarDays, Clock, Minus, ShoppingCart, TrendingUp, Wallet } from 'lucide-react'
 import { Card, EmptyState } from './ui.jsx'
 import { useData } from '../context/DataContext.jsx'
-import { getOrderStatus, getProfitByProduct, getSalesByVendor, getTopProducts } from '../utils/chartData.js'
+import { getPareto, getProductAnalytics, getOrderStatus, getProfitByProduct, getReturnRateByProduct, getSalesByVendor, getTopProducts } from '../utils/chartData.js'
 import { pctChange } from '../utils/metrics.js'
 import { formatCompact, formatCurrency, formatDate, formatDuration, formatPercent, truncate } from '../utils/format.js'
 
@@ -491,6 +491,193 @@ export function TopProductsChart() {
             />
           </Bar>
         </BarChart>
+      </ResponsiveContainer>
+    </ChartCard>
+  )
+}
+
+// Card tooltip that reads display fields straight off the datum, so scatter and
+// rate charts can mix money, percent and unit counts in one hover.
+function DataTooltip({ active, payload, rows }) {
+  if (!active || !payload?.length) return null
+  const d = payload[0]?.payload
+  if (!d) return null
+  return (
+    <div className="rounded-lg border border-line bg-card/95 px-3 py-2.5 shadow-toast backdrop-blur-sm">
+      <p className="mb-1.5 max-w-[200px] text-[11px] font-semibold text-ink">{d.name}</p>
+      <ul className="space-y-1">
+        {rows.map(({ key, label, fmt, color }) => (
+          <li key={key} className="flex items-center gap-3 text-xs">
+            <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: color ?? C.axis }} />
+            <span className="min-w-0 flex-1 text-ink2">{label ?? key.replace(/^./, (c) => c.toUpperCase())}</span>
+            <span className="font-semibold text-ink">{d[key] === undefined ? '—' : fmt ? fmt(d[key]) : d[key]}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
+// x = delivered revenue, y = margin %: the bottom-right quadrant (big revenue,
+// thin margin) is where pricing attention pays off first.
+export function MarginScatterChart() {
+  const { products, filteredOrders, range } = useData()
+  const data = useMemo(
+    () => getProductAnalytics(filteredOrders, products, range).filter((r) => r.sales > 0),
+    [filteredOrders, products, range]
+  )
+  const motion = !useMotion()
+  return (
+    <ChartCard
+      title="Revenue vs Margin"
+      subtitle="Bubble size = delivered units · ideal products sit top-right"
+      index={12}
+      isEmpty={!data.length}
+    >
+      <ResponsiveContainer width="100%" height="100%">
+        <ScatterChart margin={{ top: 8, right: 16, left: 0, bottom: 4 }}>
+          <CartesianGrid stroke={C.grid} />
+          <XAxis type="number" dataKey="sales" name="Revenue" {...AXIS} tickFormatter={formatCompact} domain={[0, 'auto']} />
+          <YAxis type="number" dataKey="marginPct" name="Margin" unit="%" width={48} {...AXIS} />
+          <ZAxis type="number" dataKey="deliveredUnits" range={[60, 480]} name="Units" />
+          <ReferenceLine y={0} stroke={C.loss} strokeOpacity={0.45} strokeDasharray="4 4" />
+          <Tooltip
+            cursor={{ strokeDasharray: '3 3', stroke: C.axis }}
+            content={
+              <DataTooltip
+                rows={[
+                  { key: 'sales', label: 'Revenue', fmt: formatCurrency, color: C.sales },
+                  { key: 'marginPct', label: 'Margin', fmt: formatPercent, color: C.profit },
+                  { key: 'deliveredUnits', label: 'Units sold', fmt: (n) => `${n} units`, color: C.axis },
+                ]}
+              />
+            }
+          />
+          <Scatter data={data} fill={C.sales} fillOpacity={0.65} strokeWidth={0} animationDuration={motion ? 700 : 0} />
+        </ScatterChart>
+      </ResponsiveContainer>
+    </ChartCard>
+  )
+}
+
+// Runway = stock ÷ average daily sold units in the selected window. Bars under
+// the 14-day line need a reorder decision now, not next month.
+export function StockoutChart() {
+  const { products, filteredOrders, range } = useData()
+  const data = useMemo(
+    () =>
+      getProductAnalytics(filteredOrders, products, range)
+        .filter((r) => r.daysToStockout !== null)
+        .sort((a, b) => a.daysToStockout - b.daysToStockout)
+        .slice(0, 8)
+        .map((r) => ({ name: r.name, days: r.daysToStockout, stock: r.stock })),
+    [filteredOrders, products, range]
+  )
+  const motion = !useMotion()
+  const color = (d) => (d.days <= 14 ? C.loss : d.days <= 30 ? C.pipeline : C.profit)
+  return (
+    <ChartCard
+      title="Days of Stock Left"
+      subtitle="Projected runway at the window's sell rate · red ≤ 14 days"
+      index={13}
+      isEmpty={!data.length}
+    >
+      <ResponsiveContainer width="100%" height="100%">
+        <BarChart data={data} layout="vertical" margin={{ top: 4, right: 48, left: 0, bottom: 4 }}>
+          <XAxis type="number" hide />
+          <YAxis type="category" dataKey="name" width={122} {...AXIS} tick={{ ...AXIS.tick, fill: '#42506A' }} tickFormatter={(n) => truncate(n, 16)} />
+          <ReferenceLine x={14} stroke={C.loss} strokeOpacity={0.5} strokeDasharray="4 4" />
+          <Bar dataKey="days" name="Days left" radius={[0, 6, 6, 0]} maxBarSize={16} animationDuration={motion ? 800 : 0} animationEasing="ease-out">
+            {data.map((d) => (
+              <Cell key={d.name} fill={color(d)} />
+            ))}
+            <LabelList
+              dataKey="days"
+              position="right"
+              formatter={(v) => `${Math.round(v)}d`}
+              offset={10}
+              style={{ fontSize: 11, fill: '#42506A', fontWeight: 600 }}
+            />
+          </Bar>
+          <Tooltip content={<DataTooltip rows={[{ key: 'days', label: 'Runway', fmt: (n) => `${n.toFixed(0)} days` }, { key: 'stock', label: 'Units in stock', fmt: (n) => `${n} in stock` }]} />} cursor={{ fill: C.track }} />
+        </BarChart>
+      </ResponsiveContainer>
+    </ChartCard>
+  )
+}
+
+export function ReturnRateChart() {
+  const { products, filteredOrders, range } = useData()
+  const data = useMemo(() => getReturnRateByProduct(filteredOrders, products, range), [filteredOrders, products, range])
+  const motion = !useMotion()
+  return (
+    <ChartCard
+      title="Return Rate by Product"
+      subtitle="Returned ÷ fulfilled orders · worst 8 shown"
+      index={14}
+      isEmpty={!data.length}
+    >
+      <ResponsiveContainer width="100%" height="100%">
+        <BarChart data={data} margin={{ top: 8, right: 10, left: 0, bottom: 0 }}>
+          <CartesianGrid vertical={false} stroke={C.grid} />
+          <XAxis dataKey="name" {...AXIS} interval={0} tickFormatter={(n) => truncate(n, 10)} />
+          <YAxis {...AXIS} width={48} unit="%" domain={[0, 'auto']} />
+          <Tooltip
+            content={<DataTooltip rows={[{ key: 'returnRate', label: 'Return rate', fmt: formatPercent, color: C.loss }, { key: 'returned', label: 'Returned', fmt: (n) => `${n} returned`, color: C.pipeline }, { key: 'delivered', label: 'Delivered', fmt: (n) => `${n} delivered`, color: C.profit }]} />}
+            cursor={{ fill: C.track }}
+          />
+          <Bar dataKey="returnRate" name="Return rate" radius={[5, 5, 0, 0]} maxBarSize={34} animationDuration={motion ? 800 : 0} animationEasing="ease-out">
+            {data.map((d) => (
+              <Cell key={d.name} fill={d.returnRate >= 20 ? C.loss : d.returnRate >= 10 ? C.pipeline : C.cost} />
+            ))}
+          </Bar>
+        </BarChart>
+      </ResponsiveContainer>
+    </ChartCard>
+  )
+}
+
+// Bars = per-product revenue, line = running share of total. If the cumulative
+// curve is already past 80% after two or three bars, the business leans on a
+// handful of SKUs and the tail is dead weight.
+const ABC_COLORS = { A: C.sales, B: '#6B5BD2', C: C.cost }
+export function ParetoChart() {
+  const { products, filteredOrders, range } = useData()
+  const data = useMemo(() => getPareto(filteredOrders, products, range), [filteredOrders, products, range])
+  const motion = !useMotion()
+  return (
+    <ChartCard
+      title="Revenue Concentration (Pareto)"
+      subtitle="Bars = product revenue · line = running share of total"
+      index={15}
+      isEmpty={!data.length}
+    >
+      <ResponsiveContainer width="100%" height="100%">
+        <ComposedChart data={data} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+          <CartesianGrid vertical={false} stroke={C.grid} />
+          <XAxis dataKey="name" {...AXIS} interval={0} tickFormatter={(n) => truncate(n, 9)} />
+          <YAxis yAxisId="rev" {...AXIS} width={48} tickFormatter={formatCompact} />
+          <YAxis yAxisId="cum" orientation="right" width={44} domain={[0, 100]} unit="%" {...AXIS} tick={{ ...AXIS.tick, fill: C.pipeline }} />
+          <ReferenceLine yAxisId="cum" y={80} stroke={C.pipeline} strokeOpacity={0.45} strokeDasharray="4 4" />
+          <Tooltip
+            content={
+              <DataTooltip
+                rows={[
+                  { key: 'sales', label: 'Revenue', fmt: formatCurrency, color: C.sales },
+                  { key: 'cumulativePct', label: 'Cumulative share', fmt: formatPercent, color: C.pipeline },
+                  { key: 'abc', label: 'ABC class', fmt: (v) => `Class ${v}`, color: C.axis },
+                ]}
+              />
+            }
+            cursor={{ fill: C.track }}
+          />
+          <Bar yAxisId="rev" dataKey="sales" name="Revenue" radius={[5, 5, 0, 0]} maxBarSize={34} animationDuration={motion ? 800 : 0} animationEasing="ease-out">
+            {data.map((d) => (
+              <Cell key={d.name} fill={ABC_COLORS[d.abc]} />
+            ))}
+          </Bar>
+          <Line yAxisId="cum" type="monotone" dataKey="cumulativePct" name="Cumulative %" stroke={C.pipeline} strokeWidth={2} dot={{ r: 3, fill: C.pipeline }} animationDuration={motion ? 900 : 0} />
+        </ComposedChart>
       </ResponsiveContainer>
     </ChartCard>
   )

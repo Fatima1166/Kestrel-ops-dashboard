@@ -100,7 +100,7 @@ function TopBar() {
   const clock = useNow(1000)
   // Reset throws away every edit, so it needs a deliberate confirmation click.
   const confirmReset = () => {
-    if (window.confirm('Reset the dashboard back to the seeded demo data? Your additions and edits will be lost.')) resetData()
+    if (window.confirm('Clear all data? Every product, vendor and order you have added will be permanently removed.')) resetData()
   }
   return (
     <header className="sticky top-0 z-30 flex h-16 items-center justify-between border-b border-line bg-card/85 px-6 backdrop-blur-md">
@@ -123,7 +123,7 @@ function TopBar() {
           <span className="text-[11px] text-mute">updated {timeAgo(changedAt, clock.getTime())}</span>
         </span>
         <Button variant="outline" onClick={confirmReset}>
-          <RotateCcw size={15} strokeWidth={SW} />Reset demo data
+          <RotateCcw size={15} strokeWidth={SW} />Clear all data
         </Button>
       </div>
     </header>

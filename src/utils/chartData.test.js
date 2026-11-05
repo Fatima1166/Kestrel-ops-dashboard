@@ -2,8 +2,11 @@ import { describe, expect, it } from 'vitest'
 import { endOfDay, format, parseISO, startOfDay, subDays } from 'date-fns'
 import {
   calc,
+  getPareto,
+  getProductAnalytics,
   getOrderStatus,
   getProfitByProduct,
+  getReturnRateByProduct,
   getSalesByVendor,
   getSalesTrend,
   getTopProducts,
@@ -191,6 +194,54 @@ describe('product and vendor grouping', () => {
 
   it('skips vendors that no longer exist', () => {
     expect(getSalesByVendor([order({ vendorId: 'ghost' })], products, vendors)).toEqual([])
+  })
+})
+
+describe('product analytics', () => {
+  // Alpha: 4 delivered units + 2 returned. Beta: 3 delivered at a loss. Gamma: 5 delivered.
+  const orders = [
+    order({ productId: 'p1', quantity: 4 }), // sales 600, profit 200
+    order({ productId: 'p1', quantity: 2, status: 'returned' }),
+    order({ productId: 'p2', quantity: 3 }), // sales 240, profit -60
+    order({ productId: 'p3', quantity: 5 }), // sales 450, profit 200
+    order({ productId: 'p3', quantity: 2, status: 'pending' }), // ignored by the rollup
+  ]
+
+  it('rolls up per-product totals with margin, runway and return rate', () => {
+    const [alpha, beta, gamma] = getProductAnalytics(orders, products, 10)
+    expect(alpha).toMatchObject({ delivered: 1, deliveredUnits: 4, returned: 1, sales: 600, grossProfit: 200, marginPct: 33.33, returnRate: 50, daysToStockout: 25 })
+    expect(beta).toMatchObject({ marginPct: -25, returnRate: 0, daysToStockout: 33.33 })
+    expect(gamma).toMatchObject({ marginPct: 44.44, returnRate: 0, daysToStockout: 20 })
+  })
+
+  it('leaves the runway null when a product has not shipped in the window', () => {
+    const rows = getProductAnalytics([], products, 30)
+    expect(rows.every((r) => r.daysToStockout === null && r.marginPct === 0)).toBe(true)
+  })
+
+  it('ranks products by return rate and drops those with no fulfilled orders', () => {
+    expect(getReturnRateByProduct(orders, products, 10)).toEqual([
+      { name: 'Alpha', returnRate: 50, returned: 1, delivered: 1 },
+      { name: 'Beta', returnRate: 0, returned: 0, delivered: 1 },
+      { name: 'Gamma', returnRate: 0, returned: 0, delivered: 1 },
+    ])
+  })
+
+  it('returns nothing when no order was fulfilled', () => {
+    expect(getReturnRateByProduct([order({ status: 'pending' })], products, 10)).toEqual([])
+  })
+
+  it('orders the Pareto ladder by revenue with running shares and ABC classes', () => {
+    const rows = getPareto(orders, products, 10)
+    expect(rows.map((r) => r.name)).toEqual(['Alpha', 'Gamma', 'Beta'])
+    expect(rows.map((r) => r.abc)).toEqual(['A', 'B', 'C'])
+    expect(rows[0].share).toBe(46.51)
+    expect(rows[1].cumulativePct).toBe(81.4)
+    expect(rows[2].cumulativePct).toBe(100)
+  })
+
+  it('keeps the Pareto empty when nothing sold', () => {
+    expect(getPareto([order({ status: 'pending' })], products, 10)).toEqual([])
   })
 })
 

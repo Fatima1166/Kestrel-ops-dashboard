@@ -1,8 +1,9 @@
 // Edits are kept across refreshes in localStorage. Bump VERSION whenever the
 // shape of the state changes: mismatched snapshots are dropped instead of loaded.
+// Version 3 dropped the seeded demo data, so older snapshots are discarded.
 export const STATE_KEY = 'ops-dashboard-state'
 const KEY = STATE_KEY
-const VERSION = 2
+const VERSION = 3
 
 // Envelope guard: returns the state, or null when the payload is unusable.
 function readEnvelope(raw) {
@@ -16,18 +17,18 @@ function readEnvelope(raw) {
   }
 }
 
-export function loadState(seed) {
+export function loadState(fallback) {
   let raw = null
   try {
     raw = localStorage.getItem(KEY)
   } catch {
-    return seed
+    return fallback
   }
-  if (!raw) return seed
+  if (!raw) return fallback
   const s = readEnvelope(raw)
   if (!s) {
     clearState()
-    return seed
+    return fallback
   }
   return s
 }

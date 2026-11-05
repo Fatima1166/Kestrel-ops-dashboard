@@ -1,6 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useRef, useState } from 'react'
 import { parseISO, setHours } from 'date-fns'
-import { seed } from '../data/mockData'
 import { clearState, loadState, parseState, saveState, STATE_KEY } from '../utils/storage'
 import { applyStockChanges, stockChangesFor } from '../utils/inventory'
 import { dayProgress, liveMetrics } from '../utils/metrics'
@@ -8,6 +7,10 @@ import { formatDate } from '../utils/format.js'
 import useNow from '../hooks/useNow.js'
 
 const COLLECTION = { product: 'products', vendor: 'vendors', order: 'orders' }
+
+// No seeded demo data: the app starts empty and everything is created at runtime
+// through the CRUD pages (persisted in localStorage, restoreable across tabs).
+const emptyState = { products: [], vendors: [], orders: [] }
 const PREFIX = { product: 'p', vendor: 'v', order: 'ORD-' }
 
 // Ids come from the current list, so the reducer stays pure and a restored
@@ -54,10 +57,24 @@ function reducer(state, action) {
       }
       return next
     }
+    case 'IMPORT': {
+      // Append a batch from a file import. ids are drawn one at a time from the
+      // list as it grows, so a bulk add can never hand out a duplicate.
+      let list = state[key]
+      const added = []
+      for (const payload of action.payload) {
+        const item = { ...payload, id: nextId(list, PREFIX[action.entity]) }
+        list = [...list, item]
+        added.push(item)
+      }
+      const next = { ...state, [key]: list }
+      if (action.entity === 'order') next.products = applyStockChanges(state.products, stockChangesFor(added))
+      return next
+    }
     case 'RESTORE':
       return action.payload
     case 'RESET':
-      return seed
+      return emptyState
     default:
       return state
   }
@@ -66,7 +83,7 @@ function reducer(state, action) {
 const DataContext = createContext(null)
 
 export function DataProvider({ children }) {
-  const [state, dispatch] = useReducer(reducer, seed, loadState)
+  const [state, dispatch] = useReducer(reducer, emptyState, loadState)
   const [range, setRange] = useState(30)
   const [toast, setToast] = useState(null)
   const [changedAt, setChangedAt] = useState(() => Date.now())
@@ -111,6 +128,16 @@ export function DataProvider({ children }) {
   useEffect(() => {
     const onStorage = (e) => {
       if (e.key !== STATE_KEY) return
+      // Another tab cleared everything: the key was removed, so the payload is null.
+      // Treat that as a reset instead of an unusable snapshot.
+      if (e.newValue === null) {
+        if (persisted.current === JSON.stringify(emptyState)) return
+        persisted.current = JSON.stringify(emptyState)
+        dispatch({ type: 'RESET' })
+        setChangedAt(Date.now())
+        notify('All data cleared from another tab')
+        return
+      }
       const next = parseState(e.newValue)
       if (!next) return
       const snapshot = JSON.stringify(next)
@@ -142,7 +169,7 @@ export function DataProvider({ children }) {
   const resetData = useCallback(() => {
     clearState()
     dispatch({ type: 'RESET' })
-    notify('Demo data reset to the seeded 200 days')
+    notify('All data cleared — start fresh by adding products, vendors and orders')
   }, [notify])
 
   const value = useMemo(
