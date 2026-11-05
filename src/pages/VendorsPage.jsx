@@ -1,0 +1,97 @@
+import { useMemo, useState } from 'react'
+import { Plus } from 'lucide-react'
+import { ACTIONS_COL, Button, FormPanel, PageHeader, RowActions } from '../components/ui.jsx'
+import DataTable from '../components/DataTable.jsx'
+import { useData } from '../context/DataContext.jsx'
+import { summarize } from '../utils/chartData.js'
+import { formatCurrency } from '../utils/format.js'
+
+const validate = (v) => {
+  const e = {}
+  if (!v.name.trim()) e.name = 'Enter a vendor name.'
+  if (!v.contact.trim()) e.contact = 'Enter a contact number or email.'
+  return e
+}
+const initials = (name) => name.split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase()
+
+export default function VendorsPage() {
+  const { vendors, products, orders, dispatch, notify, removeWithUndo } = useData()
+  const [panel, setPanel] = useState(null)
+
+  // All-time figures, labelled as such: the dashboard period control does not
+  // apply here, and mixing the two windows in one column was misleading.
+  const rows = useMemo(
+    () => vendors.map((v) => {
+      const t = summarize(orders.filter((o) => o.vendorId === v.id), products)
+      return { ...v, supplied: v.suppliedProductIds.length, orders: t.count, sales: t.sales }
+    }),
+    [vendors, orders, products]
+  )
+  const fields = [
+    { name: 'name', label: 'Name' },
+    { name: 'contact', label: 'Contact' },
+    { name: 'suppliedProductIds', label: 'Products Supplied', type: 'multi', options: products.map((p) => ({ value: p.id, label: p.name })) },
+  ]
+
+  const save = (v) => {
+    const payload = { name: v.name.trim(), contact: v.contact.trim(), suppliedProductIds: v.suppliedProductIds }
+    if (panel.item) dispatch({ type: 'EDIT', entity: 'vendor', payload: { ...payload, id: panel.item.id } })
+    else dispatch({ type: 'ADD', entity: 'vendor', payload })
+    notify(panel.item ? 'Vendor updated' : 'Vendor added')
+    setPanel(null)
+  }
+  const remove = (v) => {
+    // deleting a vendor cascades to its orders
+    if (!window.confirm(`Delete ${v.name}? Its orders will be removed too.`)) return
+    removeWithUndo({ type: 'DELETE', entity: 'vendor', id: v.id }, `Vendor ${v.name}`)
+  }
+
+  const columns = [
+    {
+      key: 'name',
+      label: 'Vendor',
+      render: (v) => (
+        <span className="flex items-center gap-2.5">
+          <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-accent-soft text-[11px] font-semibold text-accent">
+            {initials(v.name)}
+          </span>
+          <span className="min-w-0">
+            <span className="block truncate font-medium text-ink">{v.name}</span>
+            {/* contact rides along as a subline so the table keeps six readable columns */}
+            <span className="block truncate text-[11px] text-mute">{v.contact}</span>
+          </span>
+        </span>
+      ),
+    },
+    { key: 'supplied', label: 'Products Supplied', right: true },
+    { key: 'orders', label: 'Orders', right: true },
+    { key: 'sales', label: 'Delivered Sales (all time)', right: true, render: (v) => formatCurrency(v.sales) },
+    { ...ACTIONS_COL, render: (v) => <RowActions onEdit={() => setPanel({ item: v })} onDelete={() => remove(v)} /> },
+  ]
+
+  return (
+    <>
+      <PageHeader title="Vendors" subtitle={`${vendors.length} vendors`}>
+        <Button onClick={() => setPanel({})}><Plus size={16} strokeWidth={1.75} />Add Vendor</Button>
+      </PageHeader>
+      <DataTable
+        columns={columns}
+        rows={rows}
+        empty="No vendors yet. Add a vendor to start recording orders."
+        searchKeys={['name', 'contact', 'id']}
+        searchPlaceholder="Search vendors…"
+      />
+      {panel && (
+        <FormPanel
+          title={panel.item ? 'Edit vendor' : 'Add vendor'}
+          submitLabel={panel.item ? 'Save changes' : 'Add vendor'}
+          fields={fields}
+          initial={panel.item ? { name: panel.item.name, contact: panel.item.contact, suppliedProductIds: panel.item.suppliedProductIds } : { name: '', contact: '', suppliedProductIds: [] }}
+          validate={validate}
+          onSubmit={save}
+          onClose={() => setPanel(null)}
+        />
+      )}
+    </>
+  )
+}

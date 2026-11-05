@@ -1,0 +1,119 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --app: #f5f7fb;
+  --card: #ffffff;
+  --subtle: #f1f4fa;
+  --hover: #e9eef7;
+  --line: #e2e7f1;
+  --line-strong: #c8d2e2;
+  --ink: #0a1526;
+  --ink-2: #42506a;
+  --muted: #8592a8;
+  --accent: #2f5bea;
+  --accent-dark: #1d44c0;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+body {
+  background: var(--app);
+  color: var(--ink);
+  font-family: Inter, system-ui, sans-serif;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+::selection { background: rgba(47, 91, 234, 0.16); }
+
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+button, a, input, select {
+  transition: background-color 180ms ease, border-color 180ms ease, color 180ms ease, box-shadow 220ms ease;
+}
+
+/* Quiet scrollbars so the shell reads as one surface. */
+* { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
+*::-webkit-scrollbar { width: 10px; height: 10px; }
+*::-webkit-scrollbar-thumb { background: var(--line-strong); border: 3px solid transparent; background-clip: content-box; border-radius: 999px; }
+*::-webkit-scrollbar-thumb:hover { background: #aebbd1; background-clip: content-box; }
+
+/* Depth on the app canvas: one soft brand wash in the corner, nothing louder. */
+.app-shell {
+  background-image:
+    radial-gradient(900px 380px at 100% -8%, rgba(47, 91, 234, 0.07), transparent 62%),
+    radial-gradient(700px 320px at -6% 8%, rgba(15, 157, 119, 0.05), transparent 60%);
+}
+
+/* Cards settle instead of popping: shadow-only hover so it never fights the entrance keyframe. */
+.card-hover {
+  transition: box-shadow 320ms var(--ease-out), border-color 320ms var(--ease-out), background-color 200ms ease;
+}
+.card-hover:hover {
+  border-color: #d3dcee;
+  box-shadow: 0 2px 4px rgba(10, 21, 38, 0.06), 0 22px 48px -20px rgba(10, 21, 38, 0.22);
+}
+
+/* Staggered mount animation; each block sets --i on its inline style. */
+@keyframes rise {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: none; }
+}
+.rise {
+  animation: rise 520ms var(--ease-out) both;
+  animation-delay: calc(var(--i, 0) * 60ms);
+}
+
+@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes slide-in { from { transform: translateX(28px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes toast-in { from { transform: translateY(10px) scale(0.98); opacity: 0; } to { transform: none; opacity: 1; } }
+.anim-fade { animation: fade-in 200ms var(--ease-out); }
+.anim-slide { animation: slide-in 320ms var(--ease-out); }
+.anim-toast { animation: toast-in 260ms var(--ease-out); }
+
+/* Route-change fade for lazily loaded pages. */
+@keyframes page-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+.page-in { animation: page-in 320ms var(--ease-out); }
+
+/* Skeletons sweep with a brand-tinted highlight instead of a grey blink. */
+.shimmer { position: relative; overflow: hidden; }
+.shimmer::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent, rgba(47, 91, 234, 0.09), transparent);
+  animation: sweep 1500ms infinite;
+}
+@keyframes sweep { to { transform: translateX(100%); } }
+
+/* KPI sparklines draw once on mount: pathLength="1" keeps the dash maths resolution-free. */
+@keyframes draw { to { stroke-dashoffset: 0; } }
+.spark-line { stroke-dasharray: 1; stroke-dashoffset: 1; animation: draw 900ms var(--ease-out) 200ms forwards; }
+.spark-fill { animation: fade-in 500ms var(--ease-out) 420ms both; }
+
+.recharts-surface:focus { outline: none; }
+.recharts-text { fill: var(--muted); }
+
+@media (prefers-reduced-motion: reduce) {
+  .anim-fade, .anim-slide, .anim-toast, .rise, .page-in { animation: none; }
+  .shimmer::after { animation: none; }
+  .card-hover { transition: none; }
+  .spark-line { animation: none; stroke-dashoffset: 0; }
+  .spark-fill { animation: none; }
+  * { scroll-behavior: auto; }
+}
+
+@media print {
+  aside, header, .no-print { display: none !important; }
+  body { background: #fff; }
+  main { padding: 0 !important; max-width: none !important; }
+  .card-hover:hover { box-shadow: none; }
+}

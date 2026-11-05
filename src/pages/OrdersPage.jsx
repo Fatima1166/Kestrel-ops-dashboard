@@ -1,0 +1,113 @@
+import { useMemo, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
+import { Plus } from 'lucide-react'
+import { ACTIONS_COL, Badge, Button, FormPanel, PageHeader, RowActions } from '../components/ui.jsx'
+import DataTable from '../components/DataTable.jsx'
+import { useData } from '../context/DataContext.jsx'
+import { calc } from '../utils/chartData.js'
+import { availableStock } from '../utils/inventory.js'
+import { formatCurrency, formatDate } from '../utils/format.js'
+
+const STATUS = [{ value: 'pending', label: 'Pending' }, { value: 'delivered', label: 'Delivered' }, { value: 'returned', label: 'Returned' }]
+const TONE = { delivered: 'ok', pending: 'warn', returned: 'bad' }
+const titleCase = (s) => s[0].toUpperCase() + s.slice(1)
+const today = () => formatDate(new Date(), 'yyyy-MM-dd')
+
+export default function OrdersPage() {
+  const { orders, products, vendors, dispatch, notify, removeWithUndo } = useData()
+  const [params, setParams] = useSearchParams()
+  const [panel, setPanel] = useState(params.get('new') ? {} : null)
+
+  const pm = useMemo(() => Object.fromEntries(products.map((p) => [p.id, p])), [products])
+  const vm = useMemo(() => Object.fromEntries(vendors.map((v) => [v.id, v])), [vendors])
+  const rows = useMemo(
+    () => orders.map((o) => ({ ...o, product: pm[o.productId]?.name ?? 'Deleted product', vendor: vm[o.vendorId]?.name ?? 'Deleted vendor', ...calc(o, pm[o.productId]) }))
+      .sort((a, b) => b.date.localeCompare(a.date)),
+    [orders, pm, vm]
+  )
+
+  // Pending orders have not shipped, so only delivered ones draw down stock.
+  function validate(v) {
+    const e = {}
+    const product = pm[v.productId]
+    const qty = Number(v.quantity)
+    if (!v.productId) e.productId = 'Select a product.'
+    if (!v.vendorId) e.vendorId = 'Select a vendor.'
+    if (!Number.isInteger(qty) || qty < 1) e.quantity = 'Enter a whole number of 1 or more.'
+    else if (v.status === 'delivered' && product) {
+      const max = availableStock(product, panel?.item)
+      if (qty > max) e.quantity = max === 0 ? `${product.name} is out of stock.` : `Only ${max} in stock for ${product.name}.`
+    }
+    if (!v.date) e.date = 'Select a date.'
+    else if (v.date > today()) e.date = 'Pick today or an earlier date.'
+    if (!v.status) e.status = 'Select a status.'
+    return e
+  }
+
+  const fields = [
+    { name: 'productId', label: 'Product', type: 'select', options: products.map((p) => ({ value: p.id, label: p.name })) },
+    { name: 'vendorId', label: 'Vendor', type: 'select', options: vendors.map((v) => ({ value: v.id, label: v.name })) },
+    { name: 'quantity', label: 'Quantity', type: 'number', props: { min: 1 } },
+    { name: 'date', label: 'Date', type: 'date', props: { max: today() } },
+    { name: 'status', label: 'Status', type: 'select', options: STATUS },
+  ]
+  const close = () => { setPanel(null); if (params.get('new')) setParams({}) }
+
+  const save = (v) => {
+    const payload = { productId: v.productId, vendorId: v.vendorId, quantity: Number(v.quantity), date: new Date(`${v.date}T10:00:00`).toISOString(), status: v.status }
+    if (panel.item) dispatch({ type: 'EDIT', entity: 'order', payload: { ...payload, id: panel.item.id } })
+    else dispatch({ type: 'ADD', entity: 'order', payload })
+    notify(panel.item ? 'Order updated' : 'Order added')
+    close()
+  }
+  const remove = (o) => {
+    if (!window.confirm(`Delete order ${o.id}?`)) return
+    removeWithUndo({ type: 'DELETE', entity: 'order', id: o.id }, `Order ${o.id}`)
+  }
+  const initial = panel?.item
+    ? { productId: panel.item.productId, vendorId: panel.item.vendorId, quantity: String(panel.item.quantity), date: formatDate(panel.item.date, 'yyyy-MM-dd'), status: panel.item.status }
+    : { productId: '', vendorId: '', quantity: '1', date: today(), status: 'pending' }
+
+  const columns = [
+    { key: 'id', label: 'Order ID' },
+    { key: 'date', label: 'Date', render: (o) => formatDate(o.date) },
+    { key: 'product', label: 'Product' },
+    { key: 'vendor', label: 'Vendor' },
+    { key: 'quantity', label: 'Qty', right: true },
+    { key: 'sales', label: 'Sales', right: true, render: (o) => formatCurrency(o.sales) },
+    { key: 'profit', label: 'Profit', right: true, render: (o) => <span className={o.profit >= 0 ? 'text-ok' : 'text-bad'}>{formatCurrency(o.profit)}</span> },
+    { key: 'status', label: 'Status', render: (o) => <Badge tone={TONE[o.status]}><span className="h-1.5 w-1.5 rounded-full bg-current opacity-60" />{titleCase(o.status)}</Badge> },
+    { ...ACTIONS_COL, render: (o) => <RowActions onEdit={() => setPanel({ item: o })} onDelete={() => remove(o)} /> },
+  ]
+
+  return (
+    <>
+      <PageHeader title="Orders" subtitle={`${orders.length} orders recorded`}>
+        <Button onClick={() => setPanel({})}><Plus size={16} strokeWidth={1.75} />Add Order</Button>
+      </PageHeader>
+      <DataTable
+        columns={columns}
+        rows={rows}
+        empty="No orders yet. Add an order to see sales and profit."
+        searchKeys={['id', 'product', 'vendor', 'status']}
+        searchPlaceholder="Search order ID, product, vendor…"
+        filters={[
+          { key: 'status', label: 'Status', allLabel: 'All statuses', options: STATUS },
+          { key: 'vendorId', label: 'Vendor', allLabel: 'All vendors', options: vendors.map((v) => ({ value: v.id, label: v.name })) },
+          { key: 'productId', label: 'Product', allLabel: 'All products', options: products.map((p) => ({ value: p.id, label: p.name })) },
+        ]}
+      />
+      {panel && (
+        <FormPanel
+          title={panel.item ? 'Edit order' : 'Add order'}
+          submitLabel={panel.item ? 'Save changes' : 'Add order'}
+          fields={fields}
+          initial={initial}
+          validate={validate}
+          onSubmit={save}
+          onClose={close}
+        />
+      )}
+    </>
+  )
+}
