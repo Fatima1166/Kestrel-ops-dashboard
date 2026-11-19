@@ -26,3 +26,6 @@ npm-debug.log*
 Thumbs.db
 desktop.ini
 .vercel
+backend/ops.db
+__pycache__/
+*.py[cod]

@@ -1,8 +1,9 @@
-import { Suspense } from 'react'
+import { Suspense, useEffect } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
-import { FileBarChart2, LayoutDashboard, Package, RotateCcw, ShoppingCart, Users } from 'lucide-react'
+import { FileBarChart2, LayoutDashboard, LogOut, Package, RotateCcw, ShoppingCart, Users } from 'lucide-react'
 import { Button, PageSkeleton } from './ui.jsx'
 import { useData } from '../context/DataContext.jsx'
+import { useAuth } from './AuthGate.jsx'
 import useNow from '../hooks/useNow.js'
 import { formatDate, timeAgo } from '../utils/format.js'
 
@@ -94,7 +95,7 @@ function Sidebar() {
         <span className="relative h-1.5 w-1.5 shrink-0 rounded-full bg-ok">
           <span className="absolute inset-0 rounded-full bg-ok motion-safe:animate-ping" />
         </span>
-        v1.1 · Saved in this browser
+        v1.2 · Saved to database
       </div>
     </aside>
   )
@@ -103,6 +104,7 @@ function Sidebar() {
 function TopBar() {
   const { pathname } = useLocation()
   const { resetData, changedAt } = useData()
+  const { user, logout } = useAuth()
   // its own one-second clock so the header ticks without re-rendering the app tree
   const clock = useNow(1000)
   // Reset throws away every edit, so it needs a deliberate confirmation click.
@@ -132,6 +134,9 @@ function TopBar() {
         <Button variant="outline" onClick={confirmReset}>
           <RotateCcw size={15} strokeWidth={SW} />Clear all data
         </Button>
+        <Button variant="outline" onClick={logout} title={`Signed in as ${user}`}>
+          <LogOut size={15} strokeWidth={SW} />Sign out
+        </Button>
       </div>
     </header>
   )
@@ -160,8 +165,37 @@ function Toast() {
   )
 }
 
+
+// 3D depth for every card: one delegated listener tilts the hovered .card-shell toward the
+// pointer and moves a light glare across it. Wide cards (charts, tables) tilt less so they
+// stay readable; touch, print and reduced-motion users get the flat cards.
+function useCardTilt() {
+  useEffect(() => {
+    if (!window.matchMedia('(hover: hover) and (pointer: fine)').matches) return undefined
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return undefined
+    let active = null
+    const reset = (el) => { if (!el) return; el.classList.remove('is-tilting'); el.style.transform = ''; el.style.setProperty('--glare', '0') }
+    const onMove = (e) => {
+      const el = e.target instanceof Element ? e.target.closest('.card-shell') : null
+      if (el !== active) { reset(active); active = el }
+      if (!el) return
+      const r = el.getBoundingClientRect()
+      const x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height
+      const max = r.width > 900 || r.height > 520 ? 1.2 : r.width > 520 ? 2.6 : 6
+      el.classList.add('is-tilting')
+      el.style.transform = `perspective(1100px) rotateY(${(x - 0.5) * max * 2}deg) rotateX(${(0.5 - y) * max * 2}deg) translateZ(0)`
+      el.style.setProperty('--gx', `${x * 100}%`); el.style.setProperty('--gy', `${y * 100}%`); el.style.setProperty('--glare', '1')
+    }
+    const onLeave = () => { reset(active); active = null }
+    document.addEventListener('pointermove', onMove, { passive: true })
+    document.addEventListener('pointerleave', onLeave)
+    return () => { document.removeEventListener('pointermove', onMove); document.removeEventListener('pointerleave', onLeave); reset(active) }
+  }, [])
+}
+
 export default function Layout() {
   const { pathname } = useLocation()
+  useCardTilt()
   return (
     <div className="flex min-h-screen">
       <a

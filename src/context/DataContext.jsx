@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useRef, useState } from 'react'
 import { parseISO, setHours } from 'date-fns'
-import { clearState, loadState, parseState, saveState, STATE_KEY } from '../utils/storage'
+import { clearState, fetchState, loadState, saveState, STATE_KEY, validState } from '../utils/storage'
 import { applyStockChanges, stockChangesFor } from '../utils/inventory'
 import { normalizeName } from '../utils/parse.js'
 import { dayProgress, liveMetrics } from '../utils/metrics'
@@ -170,39 +170,35 @@ export function DataProvider({ children }) {
   }, [state])
   useEffect(() => () => clearTimeout(timer.current), [])
 
-  // Another tab edited the data: adopt its snapshot so both windows show the same
-  // live numbers instead of diverging until one of them reloads. The takeover is
-  // last-write-wins, so it is offered with an Undo — the edits this tab is losing
-  // are one click away, and writing them back re-syncs the other tab too.
+  // Load the saved snapshot from the backend (SQLite) once the user is signed in.
+  useEffect(() => {
+    let live = true
+    fetchState().then((s) => {
+      if (!live || !validState(s)) return
+      persisted.current = JSON.stringify(s)
+      dispatch({ type: 'RESTORE', payload: s })
+    }).catch(() => {})
+    return () => { live = false }
+  }, [])
+
+  // Another tab saved: it pings through localStorage, this tab pulls the fresh snapshot.
+  // Last-write-wins, offered with an Undo so the edits being replaced are one click away.
   useEffect(() => {
     const onStorage = (e) => {
       if (e.key !== STATE_KEY) return
       const mine = latest.current
-      const undoTo = (snapshot) => ({
-        label: 'Undo',
-        onClick: () => {
-          dispatch({ type: 'RESTORE', payload: snapshot })
-          notify('Your version restored in every tab')
-        },
-      })
-      // Another tab cleared everything: the key was removed, so the payload is null.
-      // Treat that as a reset instead of an unusable snapshot.
-      if (e.newValue === null) {
-        if (persisted.current === JSON.stringify(emptyState)) return
-        persisted.current = JSON.stringify(emptyState)
-        dispatch({ type: 'RESET' })
+      fetchState().then((next) => {
+        if (!validState(next)) return
+        const snapshot = JSON.stringify(next)
+        if (snapshot === persisted.current) return
+        persisted.current = snapshot
+        dispatch({ type: 'RESTORE', payload: next })
         setChangedAt(Date.now())
-        notify('All data cleared from another tab', undoTo(mine))
-        return
-      }
-      const next = parseState(e.newValue)
-      if (!next) return
-      const snapshot = JSON.stringify(next)
-      if (snapshot === persisted.current) return
-      persisted.current = snapshot
-      dispatch({ type: 'RESTORE', payload: next })
-      setChangedAt(Date.now())
-      notify('Synced from another tab', undoTo(mine))
+        notify('Synced from another tab', {
+          label: 'Undo',
+          onClick: () => { dispatch({ type: 'RESTORE', payload: mine }); notify('Your version restored in every tab') },
+        })
+      }).catch(() => {})
     }
     window.addEventListener('storage', onStorage)
     return () => window.removeEventListener('storage', onStorage)

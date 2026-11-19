@@ -147,3 +147,21 @@ button, a, input, select {
   main { padding: 0 !important; max-width: none !important; }
   .card-hover:hover { box-shadow: none; }
 }
+
+/* ---- 3D depth: every card tilts toward the pointer with a moving light glare ---- */
+@media (hover: hover) and (pointer: fine) {
+  .card-shell {
+    --gx: 50%; --gy: 50%; --glare: 0;
+    background-image: radial-gradient(420px circle at var(--gx) var(--gy), rgba(255, 244, 232, calc(var(--glare) * 0.85)), transparent 60%);
+    transition: transform 380ms var(--ease-out), box-shadow 380ms var(--ease-out);
+    will-change: transform;
+  }
+  .card-shell.is-tilting {
+    transition: transform 90ms linear, box-shadow 380ms var(--ease-out);
+    box-shadow: 0 2px 4px rgba(75, 48, 29, 0.07), 0 30px 60px -22px rgba(75, 48, 29, 0.34);
+  }
+}
+.nav-3d { transform-style: preserve-3d; }
+@media print, (prefers-reduced-motion: reduce) {
+  .card-shell { transform: none !important; background-image: none; }
+}

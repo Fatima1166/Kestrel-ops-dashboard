@@ -234,3 +234,23 @@ component-level tests.
 ## License
 
 MIT — see [LICENSE](LICENSE).
+
+---
+
+## Backend, database and login (v1.2)
+
+Data now lives on a **Python (Flask) + SQLite** backend instead of the browser.
+
+```bash
+pip install -r backend/requirements.txt
+npm install && npm run build
+python backend/app.py            # http://127.0.0.1:5000  (serves the built app + /api)
+```
+
+Development with hot reload: run `python backend/app.py` in one terminal and `npm run dev` in another (Vite proxies `/api`).
+On Windows, `run.bat` does all of it in one go.
+
+- **Login:** username `admin`, password `ops@2026`. Passwords are stored only as a salted scrypt hash in `backend/ops.db` (never plain text). Sessions use a signed, HttpOnly cookie (12 h); five wrong attempts per minute are throttled. Change the password by deleting the `admin` row in `users` and restarting with a different seed in `backend/app.py`.
+- **Tables:** `users`, `meta`, `products`, `vendors`, `orders` (SQLite file `backend/ops.db`; override with `OPS_DB`).
+- **API:** `POST /api/login`, `POST /api/logout`, `GET /api/session`, `GET|PUT /api/state` (login required).
+- All dashboard logic (metrics, stock rules, imports, undo, cross-tab sync) is unchanged.
