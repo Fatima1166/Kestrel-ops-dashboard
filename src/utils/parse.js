@@ -171,11 +171,11 @@ const localDay = (value) => {
 // window, so both are reported. They are warnings, not errors: importing a real
 // order book is a legitimate thing to do, and silently dropping the row is worse
 // than importing it and saying what looks odd.
-function orderWarnings(item, product, now) {
+function orderWarnings(item, product, now, stock = product?.stock) {
   if (!product) return []
   const out = []
-  if (item.status === 'delivered' && item.quantity > product.stock) {
-    out.push(`ships ${item.quantity} × ${product.name} but only ${product.stock} in stock — the level will floor at 0`)
+  if (item.status === 'delivered' && item.quantity > stock) {
+    out.push(`ships ${item.quantity} × ${product.name} but only ${stock} in stock — the level will floor at 0`)
   }
   // Compared by calendar day, never by instant: an order booked for today is not
   // in the future just because the import ran in the early hours.
@@ -183,6 +183,12 @@ function orderWarnings(item, product, now) {
     out.push(`${product.name}: ${localDay(item.date)} is in the future`)
   }
   return out
+}
+
+function nextRunningStock(stock, item) {
+  if (item.status === 'delivered') return Math.max(0, stock - item.quantity)
+  if (item.status === 'returned') return stock + item.quantity
+  return stock
 }
 
 function resolveRef(list, value) {
@@ -242,6 +248,7 @@ export function buildImport({ entity, rows, map, products = [], vendors = [], no
   const warnings = []
   const missing = missingFields(entity, map)
   if (missing.length) return { items: [], errors: [{ line: 0, reason: `No column mapped to: ${missing.join(', ')}` }], warnings }
+  const runningStock = new Map(products.map((p) => [p.id, p.stock]))
   rows.forEach((row, i) => {
     const line = i + 2 // header is line 1
     try {
@@ -252,7 +259,9 @@ export function buildImport({ entity, rows, map, products = [], vendors = [], no
           warnings.push({ line, reason: `date "${cell(row, map.date)}" read as ${localDay(item.date)} (day first)` })
         }
         delete item.ambiguousDate
-        orderWarnings(item, product, now).forEach((reason) => warnings.push({ line, reason }))
+        const available = runningStock.get(item.productId) ?? product?.stock ?? 0
+        orderWarnings(item, product, now, available).forEach((reason) => warnings.push({ line, reason }))
+        if (product) runningStock.set(item.productId, nextRunningStock(available, item))
       }
       items.push(item)
     } catch (e) {
@@ -406,6 +415,7 @@ export function buildCombined({ text, matrix, products = [], vendors = [], now =
     // way the reducer will resolve it later.
     const byName = new Map()
     for (const p of [...products, ...out.products]) byName.set(norm(p.name), p)
+    const runningStock = new Map([...byName.entries()].map(([k, p]) => [k, p.stock]))
     const ctx = {
       productsByName: byName,
       vendorNames: new Set([...existingVendors, ...fileVendors]),
@@ -426,12 +436,15 @@ export function buildCombined({ text, matrix, products = [], vendors = [], now =
           out.vendors.push(item)
         } else {
           const item = buildCombinedOrder(row, section.map, ctx)
+          const key = norm(item.productName)
           const product = productOf(item.productName)
           if (item.ambiguousDate) {
             warnings.push({ line, entity: 'order', reason: `date "${cell(row, section.map.date)}" read as ${localDay(item.date)} (day first)` })
           }
           delete item.ambiguousDate
-          orderWarnings(item, product, now).forEach((reason) => warnings.push({ line, entity: 'order', reason }))
+          const available = runningStock.get(key) ?? product?.stock ?? 0
+          orderWarnings(item, product, now, available).forEach((reason) => warnings.push({ line, entity: 'order', reason }))
+          if (product) runningStock.set(key, nextRunningStock(available, item))
           out.orders.push(item)
         }
       } catch (e) {
@@ -447,19 +460,123 @@ export function buildCombined({ text, matrix, products = [], vendors = [], now =
 export const REQUIRED_HINT = (entity) =>
   ENTITIES[entity].fields.filter((f) => f.required).map((f) => f.label).join(', ')
 
-export function entityTemplate(entity) {
+// Local ISO date offset from `now`, keeping template orders inside the live
+// 7 / 30 / 90 day dashboard windows without future or ambiguous dates.
+function isoDaysAgo(days, now = new Date()) {
+  const d = new Date(now)
+  d.setHours(12, 0, 0, 0)
+  d.setDate(d.getDate() - days)
+  return localDay(d)
+}
+
+export function entityTemplate(entity, now = new Date()) {
+  const d = (days) => isoDaysAgo(days, now)
   const samples = {
     product: [
-      ['Wireless Earbuds', '3200', '4500', '48'],
-      ['USB-C Hub', '2100', '2900', '65'],
+      ['Wireless Earbuds', '3200', '4800', '103'],
+      ['Smart Watch', '5500', '8200', '52'],
+      ['Power Bank', '2400', '3500', '52'],
+      ['Bluetooth Speaker', '2900', '4200', '36'],
+      ['USB-C Hub', '1800', '2600', '29'],
+      ['Laptop Stand', '1600', '2400', '20'],
+      ['Mechanical Keyboard', '4200', '5100', '26'],
+      ['Phone Case', '900', '750', '74'],
+      ['Gaming Mouse', '1500', '1750', '42'],
+      ['Webcam HD', '2200', '2900', '32'],
     ],
     vendor: [
-      ['TechSource Traders', '0300-1234567', 'Wireless Earbuds; USB-C Hub'],
-      ['Metro Electronics', '0321-7654321', ''],
+      ['TechSource Traders', '0300-1234567', 'Wireless Earbuds; Smart Watch; Power Bank'],
+      ['Metro Electronics', '0321-7654321', 'Bluetooth Speaker; USB-C Hub; Webcam HD'],
+      ['Nova Gadgets', '0333-4567890', 'Mechanical Keyboard; Gaming Mouse'],
+      ['Apex Accessories', '0312-9876543', 'Laptop Stand; Phone Case'],
+      ['Prime Imports', 'sales@primeimports.pk', 'Wireless Earbuds; Smart Watch; Bluetooth Speaker'],
     ],
     order: [
-      ['Wireless Earbuds', 'TechSource Traders', '2', '2026-11-01', 'delivered'],
-      ['USB-C Hub', 'Metro Electronics', '1', '2026-11-03', 'pending'],
+      // Today (0 days ago)
+      ['Wireless Earbuds', 'TechSource Traders', '6', d(0), 'delivered'],
+      ['Smart Watch', 'Prime Imports', '2', d(0), 'pending'],
+      // Last 7 days (1–6 days ago)
+      ['Smart Watch', 'TechSource Traders', '4', d(1), 'delivered'],
+      ['Bluetooth Speaker', 'Metro Electronics', '2', d(1), 'returned'],
+      ['Power Bank', 'TechSource Traders', '5', d(2), 'delivered'],
+      ['Phone Case', 'Apex Accessories', '7', d(2), 'delivered'],
+      ['Laptop Stand', 'Apex Accessories', '3', d(3), 'delivered'],
+      ['USB-C Hub', 'Metro Electronics', '2', d(3), 'pending'],
+      ['Mechanical Keyboard', 'Nova Gadgets', '2', d(4), 'delivered'],
+      ['Webcam HD', 'Metro Electronics', '2', d(4), 'delivered'],
+      ['Wireless Earbuds', 'Prime Imports', '5', d(5), 'delivered'],
+      ['Gaming Mouse', 'Nova Gadgets', '3', d(5), 'delivered'],
+      ['USB-C Hub', 'Metro Electronics', '2', d(6), 'returned'],
+      // Rest of the 30-day window (7–29 days ago)
+      ['Smart Watch', 'Prime Imports', '5', d(7), 'delivered'],
+      ['Bluetooth Speaker', 'Metro Electronics', '4', d(8), 'delivered'],
+      ['Wireless Earbuds', 'TechSource Traders', '6', d(9), 'delivered'],
+      ['Power Bank', 'TechSource Traders', '3', d(10), 'pending'],
+      ['Phone Case', 'Apex Accessories', '6', d(11), 'delivered'],
+      ['Mechanical Keyboard', 'Nova Gadgets', '1', d(12), 'returned'],
+      ['USB-C Hub', 'Metro Electronics', '2', d(13), 'delivered'],
+      ['Smart Watch', 'TechSource Traders', '4', d(14), 'delivered'],
+      ['Wireless Earbuds', 'Prime Imports', '6', d(15), 'delivered'],
+      ['Power Bank', 'TechSource Traders', '5', d(16), 'delivered'],
+      ['Bluetooth Speaker', 'Prime Imports', '4', d(17), 'delivered'],
+      ['Webcam HD', 'Metro Electronics', '2', d(18), 'delivered'],
+      ['Laptop Stand', 'Apex Accessories', '3', d(19), 'delivered'],
+      ['Wireless Earbuds', 'TechSource Traders', '7', d(20), 'delivered'],
+      ['Mechanical Keyboard', 'Nova Gadgets', '2', d(21), 'delivered'],
+      ['Smart Watch', 'Prime Imports', '5', d(22), 'delivered'],
+      ['Power Bank', 'TechSource Traders', '4', d(23), 'delivered'],
+      ['Wireless Earbuds', 'TechSource Traders', '5', d(24), 'delivered'],
+      ['Bluetooth Speaker', 'Metro Electronics', '3', d(24), 'pending'],
+      ['Phone Case', 'Apex Accessories', '7', d(25), 'delivered'],
+      ['Wireless Earbuds', 'Prime Imports', '3', d(25), 'returned'],
+      ['USB-C Hub', 'Metro Electronics', '3', d(26), 'delivered'],
+      ['Smart Watch', 'TechSource Traders', '4', d(26), 'delivered'],
+      ['Gaming Mouse', 'Nova Gadgets', '2', d(27), 'delivered'],
+      ['Laptop Stand', 'Apex Accessories', '3', d(27), 'delivered'],
+      ['Power Bank', 'TechSource Traders', '4', d(28), 'delivered'],
+      ['Bluetooth Speaker', 'Prime Imports', '3', d(28), 'delivered'],
+      ['Wireless Earbuds', 'TechSource Traders', '6', d(29), 'delivered'],
+      ['Mechanical Keyboard', 'Nova Gadgets', '2', d(29), 'delivered'],
+      ['Webcam HD', 'Metro Electronics', '2', d(29), 'pending'],
+      // Previous 30-day baseline (30–59 days ago, drives realistic vs-prev deltas)
+      ['Wireless Earbuds', 'TechSource Traders', '7', d(31), 'delivered'],
+      ['Smart Watch', 'Prime Imports', '4', d(32), 'delivered'],
+      ['Smart Watch', 'TechSource Traders', '3', d(33), 'delivered'],
+      ['Power Bank', 'TechSource Traders', '4', d(35), 'delivered'],
+      ['Wireless Earbuds', 'Prime Imports', '6', d(36), 'delivered'],
+      ['Bluetooth Speaker', 'Metro Electronics', '3', d(37), 'delivered'],
+      ['Laptop Stand', 'Apex Accessories', '3', d(38), 'delivered'],
+      ['Smart Watch', 'TechSource Traders', '5', d(39), 'delivered'],
+      ['USB-C Hub', 'Metro Electronics', '2', d(40), 'delivered'],
+      ['Power Bank', 'TechSource Traders', '4', d(41), 'delivered'],
+      ['Mechanical Keyboard', 'Nova Gadgets', '2', d(42), 'delivered'],
+      ['Wireless Earbuds', 'TechSource Traders', '6', d(43), 'delivered'],
+      ['Phone Case', 'Apex Accessories', '5', d(44), 'delivered'],
+      ['Bluetooth Speaker', 'Metro Electronics', '2', d(45), 'returned'],
+      ['Wireless Earbuds', 'TechSource Traders', '3', d(46), 'pending'],
+      ['Laptop Stand', 'Apex Accessories', '2', d(47), 'delivered'],
+      ['Mechanical Keyboard', 'Nova Gadgets', '2', d(48), 'delivered'],
+      ['Wireless Earbuds', 'Prime Imports', '2', d(49), 'returned'],
+      ['Smart Watch', 'Prime Imports', '2', d(50), 'pending'],
+      ['USB-C Hub', 'Metro Electronics', '3', d(51), 'delivered'],
+      ['Gaming Mouse', 'Nova Gadgets', '3', d(52), 'delivered'],
+      ['Bluetooth Speaker', 'Prime Imports', '4', d(53), 'delivered'],
+      ['Power Bank', 'TechSource Traders', '4', d(54), 'delivered'],
+      ['Webcam HD', 'Metro Electronics', '2', d(55), 'delivered'],
+      ['Wireless Earbuds', 'TechSource Traders', '5', d(56), 'delivered'],
+      ['Phone Case', 'Apex Accessories', '6', d(56), 'delivered'],
+      ['Bluetooth Speaker', 'Prime Imports', '2', d(57), 'pending'],
+      ['Smart Watch', 'Prime Imports', '3', d(58), 'delivered'],
+      ['Smart Watch', 'TechSource Traders', '4', d(59), 'delivered'],
+      // Earlier quarter history (60–82 days ago, fills the 90-day view)
+      ['Wireless Earbuds', 'TechSource Traders', '6', d(62), 'delivered'],
+      ['Smart Watch', 'TechSource Traders', '3', d(65), 'delivered'],
+      ['Power Bank', 'TechSource Traders', '4', d(68), 'delivered'],
+      ['Bluetooth Speaker', 'Metro Electronics', '2', d(71), 'returned'],
+      ['USB-C Hub', 'Metro Electronics', '3', d(74), 'delivered'],
+      ['Laptop Stand', 'Apex Accessories', '2', d(77), 'delivered'],
+      ['Mechanical Keyboard', 'Nova Gadgets', '2', d(80), 'delivered'],
+      ['Phone Case', 'Apex Accessories', '4', d(82), 'delivered'],
     ],
   }
   const def = ENTITIES[entity]
@@ -471,11 +588,11 @@ export function entityTemplate(entity) {
 // One file that fills all three pages at once: a caption row, then that
 // section's header row, then its data. Sections import in dependency order no
 // matter how they are arranged here.
-export function combinedTemplate() {
+export function combinedTemplate(now = new Date()) {
   const blocks = [
-    ['Products', entityTemplate('product')],
-    ['Vendors', entityTemplate('vendor')],
-    ['Orders', entityTemplate('order')],
+    ['Products', entityTemplate('product', now)],
+    ['Vendors', entityTemplate('vendor', now)],
+    ['Orders', entityTemplate('order', now)],
   ]
   return blocks.map(([title, body]) => `${title}\n${body}`).join('\n\n') + '\n'
 }

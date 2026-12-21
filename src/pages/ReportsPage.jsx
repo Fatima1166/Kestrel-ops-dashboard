@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { format, parseISO, startOfDay, startOfWeek, subDays } from 'date-fns'
+import { endOfDay, format, parseISO, startOfDay, startOfWeek, subDays } from 'date-fns'
 import { Download, Printer } from 'lucide-react'
 import { Button, Card, Input, PageHeader, Select, SegmentedControl, Table } from '../components/ui.jsx'
 import { useData } from '../context/DataContext.jsx'
@@ -20,12 +20,13 @@ export default function ReportsPage() {
   const set = (k) => (e) => setF((s) => ({ ...s, [k]: e?.target ? e.target.value : e }))
 
   const { rows, totals } = useMemo(() => {
-    const from = startOfDay(parseISO(f.from)), to = new Date(`${f.to}T23:59:59`)
+    const from = f.from ? startOfDay(parseISO(f.from)) : null
+    const to = f.to ? endOfDay(parseISO(f.to)) : null
     const pm = Object.fromEntries(products.map((p) => [p.id, p.name]))
     const vm = Object.fromEntries(vendors.map((v) => [v.id, v.name]))
     const filtered = orders.filter((o) => {
       const d = parseISO(o.date)
-      return d >= from && d <= to && (!f.vendorId || o.vendorId === f.vendorId) && (!f.productId || o.productId === f.productId)
+      return (!from || d >= from) && (!to || d <= to) && (!f.vendorId || o.vendorId === f.vendorId) && (!f.productId || o.productId === f.productId)
     })
     const keyOf = {
       daily: (o) => iso(parseISO(o.date)),
@@ -58,7 +59,7 @@ export default function ReportsPage() {
     { label: 'Loss', value: (r) => r.loss },
   ]))
   const summary = [['Sales', totals.sales], ['Pending', totals.pipeline], ['Cost', totals.cost], ['Net Profit', totals.netProfit], ['Loss', totals.loss]]
-  const invalidRange = f.from > f.to
+  const invalidRange = Boolean(f.from && f.to && f.from > f.to)
 
   return (
     <>

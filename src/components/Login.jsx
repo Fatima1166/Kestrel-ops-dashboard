@@ -91,13 +91,13 @@ export default function Login({ onLogin }) {
         <div ref={card} style={{ transition: 'transform .25s ease-out', transformStyle: 'preserve-3d' }}
           className="rounded-3xl border border-white/70 bg-card/80 p-8 shadow-lift backdrop-blur-xl">
           <div className="mb-7 flex items-center gap-3" style={{ transform: 'translateZ(30px)' }}>
-            <svg viewBox="0 0 32 32" className="h-11 w-11" role="img" aria-label="Ledgerline">
+            <svg viewBox="0 0 32 32" className="h-11 w-11" role="img" aria-label="Kestrel Ops">
               <rect width="32" height="32" rx="8" fill="url(#lg-bg)" />
               <path d="M9 21.5V14M16 21.5V9.5M23 21.5v-4.5" stroke="#fff" strokeWidth="2.5" strokeLinecap="round" opacity="0.92" />
               <defs><linearGradient id="lg-bg" x1="0" y1="0" x2="32" y2="32" gradientUnits="userSpaceOnUse"><stop stopColor="#D4834F" /><stop offset="1" stopColor="#91421F" /></linearGradient></defs>
             </svg>
             <div className="leading-tight">
-              <p className="text-[18px] font-semibold tracking-[-0.01em] text-ink">Ledgerline</p>
+              <p className="text-[18px] font-semibold tracking-[-0.01em] text-ink">Kestrel Ops</p>
               <p className="text-[12px] text-mute">Operations Dashboard</p>
             </div>
           </div>

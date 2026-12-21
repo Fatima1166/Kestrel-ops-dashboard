@@ -47,8 +47,8 @@ export default class ErrorBoundary extends Component {
             </Button>
             <Button
               variant="outline"
-              onClick={() => {
-                clearState()
+              onClick={async () => {
+                try { await clearState() } catch { /* reload anyway if backend is unreachable */ }
                 window.location.reload()
               }}
             >

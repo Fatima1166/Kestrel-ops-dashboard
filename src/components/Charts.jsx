@@ -67,10 +67,11 @@ function AnimatedValue({ value, format }) {
 // Crisp card instead of the default boxed tooltip: colour dot, label, right-aligned value.
 export function ChartTooltip({ active, payload, label, money = true, dateLabel = true }) {
   if (!active || !payload?.length) return null
+  const heading = label !== undefined && label !== '' ? (dateLabel ? formatDate(label) : String(label)) : null
   return (
     <div className="rounded-lg border border-line bg-card/95 px-3 py-2.5 shadow-toast backdrop-blur-sm">
-      {label !== undefined && dateLabel && (
-        <p className="mb-1.5 text-[10px] font-semibold uppercase tracking-[0.08em] text-mute">{formatDate(label)}</p>
+      {heading && (
+        <p className="mb-1.5 text-[10px] font-semibold uppercase tracking-[0.08em] text-mute">{heading}</p>
       )}
       <ul className="space-y-1">
         {payload.map((p) => (
@@ -254,7 +255,7 @@ export function MetricsStrip() {
   const stats = [
     { label: 'Avg Order Value', value: d.aov, fmt: formatCurrency, change: pctChange(d.aov, d.prevAov), kind: '%', sub: `${metrics.cur.delivered} delivered orders` },
     { label: 'Net Margin', value: d.marginPct, fmt: formatPercent, change: d.marginPct - d.prevMarginPct, kind: 'pp', sub: 'net profit ÷ delivered sales' },
-    { label: 'Return Rate', value: d.returnRate, fmt: formatPercent, change: d.returnRate - d.prevReturnRate, kind: 'pp', inverse: true, sub: `${metrics.cur.returned} of ${metrics.cur.count} orders` },
+    { label: 'Return Rate', value: d.returnRate, fmt: formatPercent, change: d.returnRate - d.prevReturnRate, kind: 'pp', inverse: true, sub: `${metrics.cur.returned} of ${metrics.cur.count} total orders` },
     { label: 'Sell-Through', value: d.sellThroughPct, fmt: formatPercent, change: null, kind: '', sub: `${d.soldUnits} shipped · ${d.stockUnits} units in stock` },
   ]
   return (
@@ -266,7 +267,7 @@ export function MetricsStrip() {
           <span className="hidden sm:inline">· window rolls over in {formatDuration(rollover)}</span>
         </div>
       </div>
-      <div className="grid grid-cols-2 divide-x divide-y border-line xl:grid-cols-4 xl:divide-y-0">
+      <div className="grid grid-cols-2 divide-x divide-y divide-line xl:grid-cols-4 xl:divide-y-0">
         {stats.map(({ label, value, fmt, change, kind, inverse, sub }) => {
           const good = change === null ? true : inverse ? change <= 0 : change >= 0
           return (
@@ -372,7 +373,7 @@ export function ProfitLossChart() {
           <XAxis dataKey="name" {...AXIS} interval={0} tickFormatter={(n) => truncate(n, 10)} />
           <YAxis {...AXIS} width={48} tickFormatter={formatCompact} />
           <ReferenceLine y={0} stroke={C.axis} strokeOpacity={0.5} />
-          <Tooltip content={<ChartTooltip />} cursor={{ fill: C.track }} />
+          <Tooltip content={<ChartTooltip dateLabel={false} />} cursor={{ fill: C.track }} />
           <Bar
             dataKey="profit"
             name="Profit"
@@ -476,7 +477,7 @@ export function TopProductsChart() {
           </defs>
           <XAxis type="number" hide />
           <YAxis type="category" dataKey="name" width={122} {...AXIS} tick={{ ...AXIS.tick, fill: '#6A5546' }} tickFormatter={(n) => truncate(n, 16)} />
-          <Tooltip content={<ChartTooltip />} cursor={{ fill: C.track }} />
+          <Tooltip content={<ChartTooltip dateLabel={false} />} cursor={{ fill: C.track }} />
           <Bar
             dataKey="revenue"
             name="Revenue"

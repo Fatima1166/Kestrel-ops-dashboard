@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { ENTITIES, autoMap, buildCombined, buildImport, combinedTemplate, detectDelimiter, detectEntity, parseDate, parseDelimited, parseTable, splitSections, toMatrix } from './parse.js'
+import { ENTITIES, autoMap, buildCombined, buildImport, combinedTemplate, detectDelimiter, detectEntity, entityTemplate, parseDate, parseDelimited, parseTable, splitSections, toMatrix } from './parse.js'
+import { applyStockChanges, stockChangesFor } from './inventory.js'
+import { getOrderStatus, getPareto, getProductAnalytics, getProfitByProduct, getReturnRateByProduct, getSalesByVendor, getTopProducts } from './chartData.js'
+import { liveMetrics, pctChange } from './metrics.js'
 
 // Dates are built at 10:00 local time, so asserting them through the same
 // constructor keeps the tests independent of the machine's timezone.
@@ -358,9 +361,92 @@ describe('buildCombined', () => {
     expect(r.warnings[0].entity).toBe('order')
   })
 
-  it('round-trips its own download template', () => {
-    const r = buildCombined({ text: combinedTemplate() })
+  it('tracks cumulative stock across multiple delivered orders in a combined file', () => {
+    const r = buildCombined({
+      text: [
+        'Products',
+        'Name,Cost,Selling,Stock',
+        'Widget,100,150,10',
+        '',
+        'Vendors',
+        'Name,Contact',
+        'Acme,0300-1112223',
+        '',
+        'Orders',
+        'Product,Vendor,Quantity,Date,Status',
+        'Widget,Acme,8,2026-11-01,delivered',
+        'Widget,Acme,5,2026-11-02,delivered',
+      ].join('\n'),
+      now: new Date('2026-11-05T00:00:00').getTime(),
+    })
     expect(r.errors).toEqual([])
-    expect([r.products.length, r.vendors.length, r.orders.length]).toEqual([2, 2, 2])
+    expect(r.orders).toHaveLength(2)
+    expect(r.warnings.map((w) => w.reason)).toEqual([expect.stringMatching(/ships 5 × Widget but only 2 in stock/)])
+  })
+
+  it('round-trips its own download template cleanly and populates every chart', () => {
+    const now = new Date('2026-12-20T12:00:00')
+    const r = buildCombined({ text: combinedTemplate(now), now: now.getTime() })
+    expect(r.errors).toEqual([])
+    expect(r.warnings).toEqual([])
+    expect([r.products.length, r.vendors.length, r.orders.length]).toEqual([10, 5, 80])
+
+    // Simulate IMPORT_ALL (ids, price snapshots, and inventory changes)
+    const products0 = r.products.map((p, i) => ({ ...p, id: `p${1001 + i}` }))
+    const idOf = (list, name) => list.find((x) => x.name === name).id
+    const vendors = r.vendors.map((v, i) => ({
+      id: `v${1001 + i}`,
+      name: v.name,
+      contact: v.contact,
+      suppliedProductIds: v.suppliedNames.map((n) => idOf(products0, n)),
+    }))
+    const orders = r.orders.map((o, i) => {
+      const productId = idOf(products0, o.productName)
+      const p = products0.find((x) => x.id === productId)
+      return {
+        id: `ORD-${1001 + i}`,
+        productId,
+        vendorId: idOf(vendors, o.vendorName),
+        quantity: o.quantity,
+        date: o.date,
+        status: o.status,
+        unitPrice: p.sellingPrice,
+        unitCost: p.costPrice,
+      }
+    })
+    const products = applyStockChanges(products0, stockChangesFor(orders))
+    expect(products.every((p) => p.stock > 0)).toBe(true)
+
+    const m30 = liveMetrics({ orders, products, range: 30, now })
+    expect(m30.today.count).toBeGreaterThan(0)
+    expect(pctChange(m30.cur.sales, m30.prev.sales)).not.toBeNull()
+    expect(m30.trend.filter((d) => d.count > 0)).toHaveLength(30)
+    expect(getOrderStatus(m30.orders).every((s) => s.value > 0)).toBe(true)
+    expect(getSalesByVendor(m30.orders, products, vendors)).toHaveLength(5)
+    expect(getTopProducts(m30.orders, products, 5)).toHaveLength(5)
+    const pnl = getProfitByProduct(m30.orders, products)
+    expect(pnl).toHaveLength(8)
+    expect(pnl.some((x) => x.profit > 0) && pnl.some((x) => x.profit < 0)).toBe(true)
+    const paretoClasses = new Set(getPareto(m30.orders, products, 30).map((x) => x.abc))
+    expect(paretoClasses).toEqual(new Set(['A', 'B', 'C']))
+    const runways = getProductAnalytics(m30.orders, products, 30).filter((x) => x.daysToStockout !== null).map((x) => x.daysToStockout)
+    expect(runways.some((d) => d <= 14)).toBe(true)
+    expect(runways.some((d) => d > 14 && d <= 30)).toBe(true)
+    expect(runways.some((d) => d > 30)).toBe(true)
+    const returns = getReturnRateByProduct(m30.orders, products, 30)
+    expect(returns.some((x) => x.returnRate >= 20)).toBe(true)
+    expect(returns.some((x) => x.returnRate >= 10 && x.returnRate < 20)).toBe(true)
+
+    // Individual entity templates also import cleanly in sequence
+    const pTab = parseTable(entityTemplate('product', now))
+    const pr = buildImport({ entity: 'product', rows: pTab.rows, map: autoMap(pTab.headers, 'product'), now: now.getTime() })
+    expect(pr.errors).toEqual([])
+    const vTab = parseTable(entityTemplate('vendor', now))
+    const vr = buildImport({ entity: 'vendor', rows: vTab.rows, map: autoMap(vTab.headers, 'vendor'), products: products0, now: now.getTime() })
+    expect(vr.errors).toEqual([])
+    const oTab = parseTable(entityTemplate('order', now))
+    const or = buildImport({ entity: 'order', rows: oTab.rows, map: autoMap(oTab.headers, 'order'), products: products0, vendors, now: now.getTime() })
+    expect(or.errors).toEqual([])
+    expect(or.warnings).toEqual([])
   })
 })

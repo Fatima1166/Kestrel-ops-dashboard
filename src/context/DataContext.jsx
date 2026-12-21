@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useRef, useState } from 'react'
 import { parseISO, setHours } from 'date-fns'
-import { clearState, fetchState, loadState, saveState, STATE_KEY, validState } from '../utils/storage'
+import { cancelPendingSave, clearState, fetchState, flushSave, hasPendingSave, loadState, saveState, STATE_KEY, validState } from '../utils/storage'
+import { useAuth } from '../components/AuthGate.jsx'
 import { applyStockChanges, stockChangesFor } from '../utils/inventory'
 import { normalizeName } from '../utils/parse.js'
 import { dayProgress, liveMetrics } from '../utils/metrics'
@@ -10,7 +11,7 @@ import useNow from '../hooks/useNow.js'
 const COLLECTION = { product: 'products', vendor: 'vendors', order: 'orders' }
 
 // No seeded demo data: the app starts empty and everything is created at runtime
-// through the CRUD pages (persisted in localStorage, restoreable across tabs).
+// through the CRUD pages (persisted in SQLite via the Flask backend, synced across tabs).
 const emptyState = { products: [], vendors: [], orders: [] }
 const PREFIX = { product: 'p', vendor: 'v', order: 'ORD-' }
 
@@ -130,7 +131,11 @@ export function reducer(state, action) {
 const DataContext = createContext(null)
 
 export function DataProvider({ children }) {
+  const auth = useAuth()
+  const expireSession = auth?.expireSession
   const [state, dispatch] = useReducer(reducer, emptyState, loadState)
+  const [hydrated, setHydrated] = useState(false)
+  const [saveStatus, setSaveStatus] = useState('saved') // 'saved' | 'saving' | 'error'
   const [range, setRange] = useState(30)
   const [toast, setToast] = useState(null)
   const [changedAt, setChangedAt] = useState(() => Date.now())
@@ -139,6 +144,7 @@ export function DataProvider({ children }) {
   // The exact snapshot this tab last read or wrote, so the save effect and the
   // cross-tab listener can skip no-ops instead of ping-ponging updates.
   const persisted = useRef(JSON.stringify(state))
+  const dirtyRef = useRef(false)
 
   const notify = useCallback((message, action) => {
     setToast({ message, id: Date.now(), action: action ?? null })
@@ -146,6 +152,49 @@ export function DataProvider({ children }) {
     // give the undo button a bit more time to be useful
     timer.current = setTimeout(() => setToast(null), action ? 6000 : 3000)
   }, [])
+
+  const handleSaveError = useCallback(
+    (err) => {
+      if (err?.status === 401 && expireSession) {
+        notify('Session expired — please sign in again')
+        expireSession()
+        return
+      }
+      setSaveStatus('error')
+      notify('Could not save to database — changes are unsaved', {
+        label: 'Retry',
+        onClick: () => {
+          setSaveStatus('saving')
+          saveState(latest.current, {
+            onSaved: () => { setSaveStatus('saved'); setChangedAt(Date.now()); notify('Saved to database') },
+            onError: handleSaveError,
+          })
+          flushSave()
+        },
+      })
+    },
+    [expireSession, notify]
+  )
+
+  const persistSnapshot = useCallback(
+    (nextState) => {
+      setSaveStatus('saving')
+      saveState(nextState, {
+        onSaved: () => setSaveStatus('saved'),
+        onError: handleSaveError,
+      })
+    },
+    [handleSaveError]
+  )
+
+  const retrySave = useCallback(() => {
+    setSaveStatus('saving')
+    saveState(latest.current, {
+      onSaved: () => { setSaveStatus('saved'); setChangedAt(Date.now()); notify('Saved to database') },
+      onError: handleSaveError,
+    })
+    flushSave()
+  }, [handleSaveError, notify])
 
   // Live clock: the dashboard recalculates on this tick rather than at mount.
   const now = useNow(15000)
@@ -162,43 +211,69 @@ export function DataProvider({ children }) {
 
   useEffect(() => { latest.current = state }, [state])
   useEffect(() => {
+    if (!hydrated) return
     const snapshot = JSON.stringify(state)
     if (snapshot === persisted.current) return
+    dirtyRef.current = true
     persisted.current = snapshot
-    saveState(state)
+    persistSnapshot(state)
     setChangedAt(Date.now())
-  }, [state])
+  }, [state, hydrated, persistSnapshot])
   useEffect(() => () => clearTimeout(timer.current), [])
+
+  // Flush any pending debounced write if the tab reloads or closes.
+  useEffect(() => {
+    const onPageHide = () => { flushSave({ keepalive: true }) }
+    window.addEventListener('pagehide', onPageHide)
+    return () => window.removeEventListener('pagehide', onPageHide)
+  }, [])
 
   // Load the saved snapshot from the backend (SQLite) once the user is signed in.
   useEffect(() => {
     let live = true
-    fetchState().then((s) => {
-      if (!live || !validState(s)) return
-      persisted.current = JSON.stringify(s)
-      dispatch({ type: 'RESTORE', payload: s })
-    }).catch(() => {})
+    fetchState()
+      .then((s) => {
+        if (!live || dirtyRef.current || !validState(s)) return
+        persisted.current = JSON.stringify(s)
+        dispatch({ type: 'RESTORE', payload: s })
+        setSaveStatus('saved')
+      })
+      .catch((err) => {
+        if (!live) return
+        if (err?.status === 401 && expireSession) {
+          expireSession()
+          return
+        }
+        setSaveStatus('error')
+        notify('Could not load data from database')
+      })
+      .finally(() => {
+        if (live) setHydrated(true)
+      })
     return () => { live = false }
-  }, [])
+  }, [expireSession, notify])
 
   // Another tab saved: it pings through localStorage, this tab pulls the fresh snapshot.
   // Last-write-wins, offered with an Undo so the edits being replaced are one click away.
   useEffect(() => {
     const onStorage = (e) => {
-      if (e.key !== STATE_KEY) return
+      if (e.key !== STATE_KEY || hasPendingSave()) return
       const mine = latest.current
-      fetchState().then((next) => {
-        if (!validState(next)) return
-        const snapshot = JSON.stringify(next)
-        if (snapshot === persisted.current) return
-        persisted.current = snapshot
-        dispatch({ type: 'RESTORE', payload: next })
-        setChangedAt(Date.now())
-        notify('Synced from another tab', {
-          label: 'Undo',
-          onClick: () => { dispatch({ type: 'RESTORE', payload: mine }); notify('Your version restored in every tab') },
+      fetchState()
+        .then((next) => {
+          if (hasPendingSave() || !validState(next)) return
+          const snapshot = JSON.stringify(next)
+          if (snapshot === persisted.current) return
+          persisted.current = snapshot
+          dispatch({ type: 'RESTORE', payload: next })
+          setSaveStatus('saved')
+          setChangedAt(Date.now())
+          notify('Synced from another tab', {
+            label: 'Undo',
+            onClick: () => { dispatch({ type: 'RESTORE', payload: mine }); notify('Your version restored in every tab') },
+          })
         })
-      }).catch(() => {})
+        .catch(() => {})
     }
     window.addEventListener('storage', onStorage)
     return () => window.removeEventListener('storage', onStorage)
@@ -220,21 +295,31 @@ export function DataProvider({ children }) {
   )
 
   const resetData = useCallback(() => {
-    clearState()
+    cancelPendingSave()
+    persisted.current = JSON.stringify(emptyState)
+    dirtyRef.current = true
+    setSaveStatus('saving')
     dispatch({ type: 'RESET' })
-    notify('All data cleared — start fresh by adding products, vendors and orders')
-  }, [notify])
+    setChangedAt(Date.now())
+    clearState()
+      .then(() => {
+        setSaveStatus('saved')
+        notify('All data cleared — start fresh by adding products, vendors and orders')
+      })
+      .catch(handleSaveError)
+  }, [notify, handleSaveError])
 
   const value = useMemo(
     () => ({
       ...state, dispatch, range, setRange,
       now, changedAt, dayPct, metrics,
+      hydrated, saveStatus, retrySave,
       rangeLabel: metrics.rangeLabel,
       filteredOrders: metrics.orders,
       previousOrders: metrics.previousOrders,
       toast, notify, removeWithUndo, resetData,
     }),
-    [state, range, now, changedAt, dayPct, metrics, toast, notify, removeWithUndo, resetData]
+    [state, range, now, changedAt, dayPct, metrics, hydrated, saveStatus, retrySave, toast, notify, removeWithUndo, resetData]
   )
   return <DataContext.Provider value={value}>{children}</DataContext.Provider>
 }

@@ -16,7 +16,7 @@ const download = (text, name) => {
   a.href = url
   a.download = name
   a.click()
-  URL.revokeObjectURL(url)
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
 // A short, human label for one imported payload, used in the preview list.
@@ -186,7 +186,17 @@ export default function ImportPanel({ onClose }) {
           onDrop={(e) => { e.preventDefault(); setDragging(false); handleFile(e.dataTransfer.files?.[0]) }}
           className={`rounded-xl border-2 border-dashed p-6 text-center transition-colors ${dragging ? 'border-accent bg-accent-soft/40' : 'border-strong bg-subtle/50'}`}
         >
-          <input ref={inputRef} type="file" accept=".csv,.tsv,.txt,.pdf" className="hidden" onChange={(e) => handleFile(e.target.files?.[0])} />
+          <input
+            ref={inputRef}
+            type="file"
+            accept=".csv,.tsv,.txt,.pdf"
+            className="hidden"
+            onChange={(e) => {
+              handleFile(e.target.files?.[0])
+              // Clear value so re-selecting an edited version of the same file still fires onChange.
+              e.target.value = ''
+            }}
+          />
           <div className="flex flex-col items-center gap-2">
             <span className="grid h-11 w-11 place-items-center rounded-full bg-card text-accent ring-1 ring-line">
               {busy ? <Loader2 size={20} strokeWidth={SW} className="animate-spin" /> : <Upload size={20} strokeWidth={SW} />}
@@ -317,8 +327,8 @@ export default function ImportPanel({ onClose }) {
                     // eslint-disable-next-line react/no-array-index-key
                     return <li key={`c-${key}-${i}`} className="truncate px-1.5 py-0.5 text-[11px] text-ink2">{combinedLine(e, item)}</li>
                   })}
-                  {okCount > preview.length && (
-                    <li className="px-1.5 py-0.5 text-[11px] text-mute">…and {okCount - preview.length} more</li>
+                  {okCount > 8 && (
+                    <li className="px-1.5 py-0.5 text-[11px] text-mute">…and {okCount - 8} more</li>
                   )}
                 </ul>
               </div>

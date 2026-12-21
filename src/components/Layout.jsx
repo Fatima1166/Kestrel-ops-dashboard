@@ -13,7 +13,7 @@ const SW = 1.75
 // logomark label all read it, so a rename cannot leave half the app on the old
 // title. index.html's <title> is the other half and has to match.
 // The brand stands alone here, so the descriptor under it says what the tool is.
-const BRAND = 'Ledgerline'
+const BRAND = 'Kestrel Ops'
 const DESCRIPTOR = 'Operations Dashboard'
 
 // Restrained geometric logomark: brand tile with an abstract signal glyph, no mascots.
@@ -47,6 +47,9 @@ const GROUPS = [
 const TITLES = { '/': 'Dashboard', '/products': 'Products', '/vendors': 'Vendors', '/orders': 'Orders', '/reports': 'Reports' }
 
 function Sidebar() {
+  const { saveStatus, retrySave } = useData()
+  const statusDot = saveStatus === 'error' ? 'bg-bad' : saveStatus === 'saving' ? 'bg-warn' : 'bg-ok'
+  const statusText = saveStatus === 'error' ? 'Save failed · retry' : saveStatus === 'saving' ? 'Saving…' : 'Saved to database'
   return (
     <aside className="sticky top-0 z-20 flex h-screen w-14 shrink-0 flex-col border-r border-line bg-card md:w-60">
       <div className="flex items-center gap-2.5 px-3 py-5 md:px-5">
@@ -69,8 +72,7 @@ function Sidebar() {
                 aria-label={label}
                 title={label}
                 className={({ isActive }) =>
-                  `group relative mx-2 flex h-10 items-center gap-3 rounded-lg px-3 text-[13px] transition-all duration-200 ease-out ${
-                    isActive ? 'bg-accent-soft font-medium text-accent' : 'text-ink2 hover:bg-hover hover:text-ink'
+                  `group relative mx-2 flex h-10 items-center gap-3 rounded-lg px-3 text-[13px] transition-all duration-200 ease-out ${isActive ? 'bg-accent-soft font-medium text-accent' : 'text-ink2 hover:bg-hover hover:text-ink'
                   }`
                 }
               >
@@ -78,9 +80,8 @@ function Sidebar() {
                   <>
                     {/* active rail grows in rather than appearing instantly */}
                     <span
-                      className={`absolute -left-2 top-2 bottom-2 w-[3px] origin-center rounded-r bg-accent transition-transform duration-300 ease-out ${
-                        isActive ? 'scale-y-100' : 'scale-y-0'
-                      }`}
+                      className={`absolute -left-2 top-2 bottom-2 w-[3px] origin-center rounded-r bg-accent transition-transform duration-300 ease-out ${isActive ? 'scale-y-100' : 'scale-y-0'
+                        }`}
                     />
                     <Icon size={18} strokeWidth={SW} className={`shrink-0 transition-colors duration-200 ${isActive ? 'text-accent' : 'text-mute group-hover:text-ink'}`} />
                     <span className="hidden md:inline">{label}</span>
@@ -92,10 +93,16 @@ function Sidebar() {
         ))}
       </nav>
       <div className="hidden items-center gap-2 border-t border-line p-4 text-[11px] text-mute md:flex">
-        <span className="relative h-1.5 w-1.5 shrink-0 rounded-full bg-ok">
-          <span className="absolute inset-0 rounded-full bg-ok motion-safe:animate-ping" />
+        <span className={`relative h-1.5 w-1.5 shrink-0 rounded-full ${statusDot}`}>
+          {saveStatus === 'saved' && <span className="absolute inset-0 rounded-full bg-ok motion-safe:animate-ping" />}
         </span>
-        v1.2 · Saved to database
+        {saveStatus === 'error' ? (
+          <button type="button" onClick={retrySave} className="text-left text-badTx underline underline-offset-2 hover:text-bad">
+            v1.2 · {statusText}
+          </button>
+        ) : (
+          <span>v1.2 · {statusText}</span>
+        )}
       </div>
     </aside>
   )
@@ -195,6 +202,7 @@ function useCardTilt() {
 
 export default function Layout() {
   const { pathname } = useLocation()
+  const { hydrated } = useData()
   useCardTilt()
   return (
     <div className="flex min-h-screen">
@@ -208,12 +216,16 @@ export default function Layout() {
       <div className="app-shell flex min-w-0 flex-1 flex-col">
         <TopBar />
         <main id="main" className="mx-auto w-full max-w-[1440px] flex-1 p-6">
-          <Suspense fallback={<PageSkeleton />}>
-            {/* key on the pathname replays the entrance animation on every route change */}
-            <div key={pathname} className="page-in">
-              <Outlet />
-            </div>
-          </Suspense>
+          {!hydrated ? (
+            <PageSkeleton />
+          ) : (
+            <Suspense fallback={<PageSkeleton />}>
+              {/* key on the pathname replays the entrance animation on every route change */}
+              <div key={pathname} className="page-in">
+                <Outlet />
+              </div>
+            </Suspense>
+          )}
         </main>
       </div>
       <Toast />

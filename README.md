@@ -1,10 +1,10 @@
-# Ledgerline — Operations Dashboard
+# Kestrel Ops — Operations Dashboard
 
 A single-page operations dashboard for a small e-commerce team: sales and profit KPIs,
-an inventory-aware order book, vendor performance, and exportable reports — all running
-client-side on data you import.
+an inventory-aware order book, vendor performance, and exportable reports — backed by
+a **Python (Flask) + SQLite** API with session login.
 
-Built with **React 18 + Vite + Tailwind CSS + Recharts**. No backend required to run it.
+Built with **React 18 + Vite + Tailwind CSS + Recharts** and **Flask + SQLite**.
 
 ---
 
@@ -19,9 +19,10 @@ Built with **React 18 + Vite + Tailwind CSS + Recharts**. No backend required to
 | **Reports** | Date-range + vendor + product filters, five report types (daily, weekly, monthly, product-wise, vendor-wise), summary cards, CSV export and a print stylesheet for PDF. |
 | **Import** | Upload one CSV or PDF and the dashboard fills all three pages. Sections are detected from their columns, orders are matched to products and vendors by name, and anything already in the catalogue is reused instead of duplicated. |
 
-Everything persists to `localStorage` and syncs across tabs, so edits survive a refresh
-and other open windows update without a reload. The app starts empty — **Import data** in
-the top bar is how the dashboard gets its first rows, and **Clear all data** puts it back.
+Everything persists to **SQLite** via the Flask backend (`backend/app.py`) and syncs across tabs
+via a lightweight `localStorage` ping, so edits survive a refresh and other open windows update
+without a reload. The app starts empty — **Import data** in the top bar is how the dashboard gets
+its first rows, and **Clear all data** puts it back.
 
 ---
 
@@ -41,7 +42,7 @@ The numbers are deliberately conservative — one definition, used everywhere
 | **Stock** | `delivered` removes units, `returned` puts them back, `pending` does not touch stock. |
 | **Avg Order Value** | Delivered sales ÷ delivered orders in the window. |
 | **Net Margin** | Net profit ÷ delivered sales (percentage points vs the previous window). |
-| **Return Rate** | Returned orders ÷ all orders in the window. |
+| **Return Rate** | Overall strip: returned orders ÷ all orders in the window. Per-product chart: returned ÷ fulfilled (delivered + returned) orders. |
 | **Sell-Through** | Units shipped in the window ÷ (units shipped + units still in stock). |
 
 Returned goods go back into inventory but their cost is still written off — the loss
@@ -57,9 +58,12 @@ the fields existed fall back to the catalogue price, so no old data has to be mi
 
 ## Getting started
 
-Requires **Node 18+**.
+Requires **Node 22.12+** (or **24+**) and **Python 3.10+** for the backend.
 
 ```bash
+pip install -r backend\requirements.txt
+npm run api
+
 npm install
 npm run dev          # http://localhost:5173
 ```
@@ -115,9 +119,10 @@ Wireless Earbuds,TechSource Traders,2,2026-11-01,delivered
   rolled into the next month.
 - Separate per-entity tabs remain for hand-mapping awkward exports.
 
-Every screen has a **Download template** button that writes a correct empty CSV for the
-entity you are on — including the all-in-one layout — so you can paste your own rows into
-a known-good header instead of hunting for the column names.
+Every screen has a **Download template** button that writes a detailed, ready-to-import CSV
+for the entity you are on — including the all-in-one layout (10 products, 5 vendors and
+80 orders dated relative to today) — so uploading it immediately populates every KPI card,
+delta and chart with zero warnings, or you can replace the sample rows with your own.
 
 ---
 
@@ -163,15 +168,14 @@ so products and orders can never drift apart.
 ### Data & persistence
 
 - The app starts empty — there is no seeded demo data, and no sample files are shipped.
-  Use **Download template** on any import screen to generate a correct blank file, then
-  fill it in.
-- `src/utils/storage.js` writes `{ version, savedAt, state }` to `localStorage`. Bump
-  `VERSION` only when an old snapshot would be *unsafe* to load: a mismatched version is
-  discarded, which means a user's data disappears. Adding an optional field (like the
-  order price snapshot) is read-side instead, so existing saves keep working.
-- Swapping in a real API means replacing the reducer calls in `DataContext` and — for a
-  true server feed — the `useNow` tick with a subscription / polling callback that
-  dispatches into the same reducer; no page component reads the data source directly.
+  Use **Download template** on any import screen to generate a ready-to-import CSV with
+  sample rows dated relative to today (all KPI cards and charts populate on upload), then
+  replace them with your own data.
+- `src/utils/storage.js` saves debounced snapshots to `PUT /api/state` (SQLite via Flask) and
+  flushes pending edits on logout and `pagehide`. Save failures surface an error toast with
+  **Retry** and a clickable status indicator in the sidebar.
+- Session auth uses signed HttpOnly cookies (12h). If a session expires (`401`), the app
+  prompts you to sign in again instead of silently dropping edits.
 
 ---
 
@@ -196,7 +200,7 @@ assembly with a fixed clock (`src/utils/metrics.test.js`), the inventory rules
 (`src/utils/inventory.test.js`), the import engine — table splitting, column matching,
 date reading and validation (`src/utils/parse.test.js`) and the combined-import reducer,
 which is where ids are minted and names are resolved (`src/context/DataContext.test.js`).
-126 tests, no DOM required. The UI is thin enough over those helpers that unit tests on
+132 tests, no DOM required. The UI is thin enough over those helpers that unit tests on
 the utilities catch most regressions; component tests would need `jsdom`
 (`npm i -D jsdom @testing-library/react`) if you want them.
 
@@ -207,20 +211,21 @@ on pull requests (`.github/workflows/ci.yml`).
 
 ## Deploying
 
-`npm run build` produces a static bundle, so any static host works. On Vercel the build
-command is `npm run build` and the output directory is `dist`; `vercel.json` rewrites
-every non-asset path to `index.html` so a refreshed deep link (`/orders`) serves the app
-instead of a 404.
+`npm run build` outputs the static SPA into `dist/`, and `backend/app.py` serves both `dist/`
+and `/api/*` from the same origin. `vercel.json` only handles static SPA routing (it does **not**
+run the Flask backend or SQLite database), so deploy with a Python host/container running a WSGI
+server (e.g., `gunicorn` or `waitress`) behind HTTPS with `OPS_SECURE_COOKIE=1` and a strong
+`OPS_ADMIN_PASSWORD`.
 
 ---
 
 ## Known limitations
 
-- No auth and no server: the dataset lives in one browser profile, in `localStorage`.
+- Single-user/shared-admin auth model: password is set via `OPS_ADMIN_PASSWORD` when creating
+  a fresh database (default `ops@2026` for local dev only). The brute-force throttle is in-memory.
 - Prices are in PKR and formatting is hardcoded to `Rs` (single currency).
-- "Realtime" means live recalculation and tab sync inside one browser, not a server
-  push. Two devices editing at the same time still overwrite each other, and the tab
-  that loses gets a snapshot back only by clicking Undo before the toast disappears.
+- Cross-tab sync uses a `localStorage` ping within one browser; two devices editing at the same
+  time still use last-write-wins against SQLite.
 - PDF import only extracts simple aligned tables; anything with merged cells or column
   spans should be exported as CSV instead.
 
@@ -250,7 +255,7 @@ python backend/app.py            # http://127.0.0.1:5000  (serves the built app 
 Development with hot reload: run `python backend/app.py` in one terminal and `npm run dev` in another (Vite proxies `/api`).
 On Windows, `run.bat` does all of it in one go.
 
-- **Login:** username `admin`, password `ops@2026`. Passwords are stored only as a salted scrypt hash in `backend/ops.db` (never plain text). Sessions use a signed, HttpOnly cookie (12 h); five wrong attempts per minute are throttled. Change the password by deleting the `admin` row in `users` and restarting with a different seed in `backend/app.py`.
+- **Login:** default username `admin`, password `ops@2026` (override on first run with `OPS_ADMIN_USER` / `OPS_ADMIN_PASSWORD`). Passwords are stored only as a salted scrypt hash in `backend/ops.db` (never plain text). Sessions use a signed, HttpOnly cookie (12 h; set `OPS_SECURE_COOKIE=1` behind HTTPS); five wrong attempts per minute are throttled. Change the password by deleting the row in `users` and restarting with `OPS_ADMIN_PASSWORD` set.
 - **Tables:** `users`, `meta`, `products`, `vendors`, `orders` (SQLite file `backend/ops.db`; override with `OPS_DB`).
 - **API:** `POST /api/login`, `POST /api/logout`, `GET /api/session`, `GET|PUT /api/state` (login required).
 - All dashboard logic (metrics, stock rules, imports, undo, cross-tab sync) is unchanged.

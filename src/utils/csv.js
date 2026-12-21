@@ -17,5 +17,5 @@ export function downloadCsv(csv) {
   a.href = url
   a.download = `report-${format(new Date(), 'yyyy-MM-dd')}.csv`
   a.click()
-  URL.revokeObjectURL(url)
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
