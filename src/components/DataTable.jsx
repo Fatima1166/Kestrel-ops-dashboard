@@ -3,6 +3,7 @@ import { ChevronLeft, ChevronRight, Search, X } from 'lucide-react'
 import { Button, Card, PlainInput, Select, Table, fieldCls, sortRows } from './ui.jsx'
 
 const SIZES = [10, 25, 50, 100].map((n) => ({ value: n, label: `${n} / page` }))
+const DEFAULT_FILTERS = {}
 const cx = (...c) => c.filter(Boolean).join(' ')
 
 /**
@@ -20,12 +21,17 @@ export default function DataTable({
   searchPlaceholder = 'Search…',
   filters = [],
   initialPageSize = 10,
+  initialQuery = '',
+  initialFilters = DEFAULT_FILTERS,
 }) {
-  const [query, setQuery] = useState('')
-  const [filterValues, setFilterValues] = useState({})
+  const [query, setQuery] = useState(initialQuery)
+  const [filterValues, setFilterValues] = useState(initialFilters)
   const [sort, setSort] = useState(null)
   const [pageSize, setPageSize] = useState(initialPageSize)
   const [page, setPage] = useState(1)
+
+  useEffect(() => { setQuery(initialQuery) }, [initialQuery])
+  useEffect(() => { setFilterValues(initialFilters) }, [initialFilters])
 
   const prepared = useMemo(() => {
     const needle = query.trim().toLowerCase()

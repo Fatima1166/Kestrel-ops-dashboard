@@ -5,6 +5,31 @@
 
 :root {
   color-scheme: light;
+  --c-app: 248 244 238;
+  --c-card: 255 253 249;
+  --c-subtle: 244 237 228;
+  --c-hover: 238 227 215;
+  --c-line: 232 221 208;
+  --c-strong: 211 193 174;
+  --c-ink: 48 36 29;
+  --c-ink2: 106 85 70;
+  --c-mute: 152 133 117;
+  --c-accent: 184 92 45;
+  --c-accent-dark: 145 66 31;
+  --c-accent-soft: 248 232 220;
+  --c-ok: 71 122 99;
+  --c-bad: 201 79 69;
+  --c-warn: 185 117 47;
+  --c-info: 167 82 43;
+  --c-ok-bg: 234 242 236;
+  --c-ok-tx: 55 100 79;
+  --c-bad-bg: 249 234 231;
+  --c-bad-tx: 157 61 53;
+  --c-warn-bg: 248 239 226;
+  --c-warn-tx: 128 81 31;
+  --c-info-bg: 248 232 220;
+  --c-info-tx: 145 66 31;
+
   --app: #f8f4ee;
   --card: #fffdf9;
   --subtle: #f4ede4;
@@ -16,7 +41,63 @@
   --muted: #988575;
   --accent: #b85c2d;
   --accent-dark: #91421f;
+  --grid: #efe5d9;
+  --axis: #988575;
+  --track: #f4ede4;
+  --glare-color: rgba(255, 244, 232, 0.85);
+  --shadow-card: 0 1px 2px rgba(75, 48, 29, 0.05), 0 12px 28px -18px rgba(75, 48, 29, 0.18);
+  --shadow-lift: 0 2px 4px rgba(75, 48, 29, 0.07), 0 22px 48px -20px rgba(75, 48, 29, 0.24);
+  --shadow-toast: 0 10px 36px -10px rgba(48, 36, 29, 0.3);
+  --shadow-inset: inset 0 1px 0 rgba(255, 255, 255, 0.6);
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --c-app: 23 18 15;
+  --c-card: 34 26 21;
+  --c-subtle: 44 34 28;
+  --c-hover: 56 43 35;
+  --c-line: 67 52 43;
+  --c-strong: 94 74 61;
+  --c-ink: 245 238 228;
+  --c-ink2: 204 188 173;
+  --c-mute: 152 135 120;
+  --c-accent: 214 114 64;
+  --c-accent-dark: 184 92 45;
+  --c-accent-soft: 66 39 26;
+  --c-ok: 92 162 128;
+  --c-bad: 224 108 98;
+  --c-warn: 214 146 68;
+  --c-info: 214 114 64;
+  --c-ok-bg: 31 54 42;
+  --c-ok-tx: 138 210 174;
+  --c-bad-bg: 62 32 30;
+  --c-bad-tx: 242 152 144;
+  --c-warn-bg: 59 43 26;
+  --c-warn-tx: 238 186 114;
+  --c-info-bg: 66 39 26;
+  --c-info-tx: 238 166 128;
+
+  --app: #17120f;
+  --card: #221a15;
+  --subtle: #2c221c;
+  --hover: #382b23;
+  --line: #43342b;
+  --line-strong: #5e4a3d;
+  --ink: #f5eee4;
+  --ink-2: #ccbcad;
+  --muted: #988778;
+  --accent: #d67240;
+  --accent-dark: #b85c2d;
+  --grid: #332720;
+  --axis: #a59384;
+  --track: #2e231c;
+  --glare-color: rgba(214, 114, 64, 0.14);
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.25), 0 12px 28px -18px rgba(0, 0, 0, 0.55);
+  --shadow-lift: 0 2px 6px rgba(0, 0, 0, 0.35), 0 22px 48px -20px rgba(0, 0, 0, 0.68);
+  --shadow-toast: 0 10px 36px -10px rgba(0, 0, 0, 0.6);
+  --shadow-inset: inset 0 1px 0 rgba(255, 255, 255, 0.05);
 }
 
 body {
@@ -29,7 +110,7 @@ body {
   text-rendering: optimizeLegibility;
 }
 
-::selection { background: rgba(184, 92, 45, 0.18); }
+::selection { background: rgb(var(--c-accent) / 0.22); }
 
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
@@ -41,13 +122,13 @@ button, a, input, select {
 * { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
 *::-webkit-scrollbar { width: 10px; height: 10px; }
 *::-webkit-scrollbar-thumb { background: var(--line-strong); border: 3px solid transparent; background-clip: content-box; border-radius: 999px; }
-*::-webkit-scrollbar-thumb:hover { background: #bda894; background-clip: content-box; }
+*::-webkit-scrollbar-thumb:hover { background: var(--muted); background-clip: content-box; }
 
 /* Soft, warm light catches keep the canvas dimensional without competing with data. */
 .app-shell {
   background-image:
-    radial-gradient(900px 380px at 100% -8%, rgba(184, 92, 45, 0.09), transparent 62%),
-    radial-gradient(700px 320px at -6% 8%, rgba(199, 151, 99, 0.09), transparent 60%);
+    radial-gradient(900px 380px at 100% -8%, rgb(var(--c-accent) / 0.09), transparent 62%),
+    radial-gradient(700px 320px at -6% 8%, rgba(199, 151, 99, 0.08), transparent 60%);
 }
 
 /* Give static panels a small entrance; `rise` supplies the stagger on dashboard cards. */
@@ -69,7 +150,7 @@ button, a, input, select {
   inset: 0 18% auto;
   height: 2px;
   border-radius: 0 0 999px 999px;
-  background: linear-gradient(90deg, transparent, rgba(184, 92, 45, 0.62), transparent);
+  background: linear-gradient(90deg, transparent, rgb(var(--c-accent) / 0.65), transparent);
   content: '';
   opacity: 0;
   transform: scaleX(0.55);
@@ -79,8 +160,8 @@ button, a, input, select {
 .card-hover:hover {
   z-index: 1;
   transform: translateY(-4px) scale(1.006);
-  border-color: #d8c3ad;
-  box-shadow: 0 4px 10px rgba(75, 48, 29, 0.06), 0 24px 50px -22px rgba(75, 48, 29, 0.26), 0 0 0 1px rgba(184, 92, 45, 0.06);
+  border-color: var(--line-strong);
+  box-shadow: var(--shadow-lift), 0 0 0 1px rgb(var(--c-accent) / 0.08);
 }
 .card-hover:hover::after {
   opacity: 1;
@@ -94,7 +175,7 @@ button, a, input, select {
 }
 .rise {
   animation: rise 520ms var(--ease-out) both;
-  animation-delay: calc(var(--i, 0) * 60ms);
+  animation-delay: calc(var(--i, 0) * 55ms);
 }
 
 @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
@@ -118,7 +199,7 @@ button, a, input, select {
   position: absolute;
   inset: 0;
   transform: translateX(-100%);
-  background: linear-gradient(90deg, transparent, rgba(184, 92, 45, 0.11), transparent);
+  background: linear-gradient(90deg, transparent, rgb(var(--c-accent) / 0.12), transparent);
   animation: sweep 1500ms infinite;
 }
 @keyframes sweep { to { transform: translateX(100%); } }
@@ -143,7 +224,7 @@ button, a, input, select {
 
 @media print {
   aside, header, .no-print { display: none !important; }
-  body { background: #fff; }
+  body { background: #fff; color: #30241d; }
   main { padding: 0 !important; max-width: none !important; }
   .card-hover:hover { box-shadow: none; }
 }
@@ -152,13 +233,13 @@ button, a, input, select {
 @media (hover: hover) and (pointer: fine) {
   .card-shell {
     --gx: 50%; --gy: 50%; --glare: 0;
-    background-image: radial-gradient(420px circle at var(--gx) var(--gy), rgba(255, 244, 232, calc(var(--glare) * 0.85)), transparent 60%);
+    background-image: radial-gradient(420px circle at var(--gx) var(--gy), color-mix(in srgb, var(--glare-color) calc(var(--glare) * 100%), transparent), transparent 60%);
     transition: transform 380ms var(--ease-out), box-shadow 380ms var(--ease-out);
     will-change: transform;
   }
   .card-shell.is-tilting {
     transition: transform 90ms linear, box-shadow 380ms var(--ease-out);
-    box-shadow: 0 2px 4px rgba(75, 48, 29, 0.07), 0 30px 60px -22px rgba(75, 48, 29, 0.34);
+    box-shadow: var(--shadow-lift);
   }
 }
 .nav-3d { transform-style: preserve-3d; }

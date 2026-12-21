@@ -5,7 +5,10 @@ import App from './App.jsx'
 import AuthGate from './components/AuthGate.jsx'
 import ErrorBoundary from './components/ErrorBoundary.jsx'
 import { DataProvider } from './context/DataContext.jsx'
+import { applyTheme, getSavedTheme } from './utils/theme.js'
 import './index.css'
+
+applyTheme(getSavedTheme())
 
 // The boundary sits outside the provider on purpose: a malformed persisted
 // snapshot throws while the reducer is loading, and only a boundary above it

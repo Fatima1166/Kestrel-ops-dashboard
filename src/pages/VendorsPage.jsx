@@ -5,10 +5,16 @@ import DataTable from '../components/DataTable.jsx'
 import { useData } from '../context/DataContext.jsx'
 import { summarize } from '../utils/chartData.js'
 import { formatCurrency } from '../utils/format.js'
+import { normalizeName } from '../utils/parse.js'
 
-const validate = (v) => {
+function validate(v, vendors, editingId) {
   const e = {}
-  if (!v.name.trim()) e.name = 'Enter a vendor name.'
+  const name = v.name.trim()
+  const key = normalizeName(name)
+  if (!name) e.name = 'Enter a vendor name.'
+  else if (key && vendors.some((x) => x.id !== editingId && normalizeName(x.name) === key)) {
+    e.name = 'A vendor with this name already exists.'
+  }
   if (!v.contact.trim()) e.contact = 'Enter a contact number or email.'
   return e
 }
@@ -95,7 +101,7 @@ export default function VendorsPage() {
           submitLabel={panel.item ? 'Save changes' : 'Add vendor'}
           fields={fields}
           initial={panel.item ? { name: panel.item.name, contact: panel.item.contact, suppliedProductIds: panel.item.suppliedProductIds } : { name: '', contact: '', suppliedProductIds: [] }}
-          validate={validate}
+          validate={(v) => validate(v, vendors, panel.item?.id)}
           onSubmit={save}
           onClose={() => setPanel(null)}
         />

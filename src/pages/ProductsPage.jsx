@@ -1,9 +1,11 @@
 import { useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { Plus } from 'lucide-react'
 import { ACTIONS_COL, Badge, Button, FormPanel, PageHeader, RowActions } from '../components/ui.jsx'
 import DataTable from '../components/DataTable.jsx'
 import { useData } from '../context/DataContext.jsx'
 import { formatCurrency, formatPercent } from '../utils/format.js'
+import { normalizeName } from '../utils/parse.js'
 
 const LOW_STOCK = 10
 
@@ -27,18 +29,32 @@ const STOCK_FILTER = [
   { value: 'out', label: 'Out of stock' },
 ]
 
-function validate(v) {
+function validate(v, products, editingId) {
   const e = {}
-  if (!v.name.trim()) e.name = 'Enter a product name.'
-  for (const k of ['costPrice', 'sellingPrice', 'stock']) {
-    if (v[k] === '' || Number.isNaN(Number(v[k])) || Number(v[k]) < 0) e[k] = 'Enter a number of 0 or more.'
+  const name = v.name.trim()
+  const key = normalizeName(name)
+  if (!name) e.name = 'Enter a product name.'
+  else if (key && products.some((p) => p.id !== editingId && normalizeName(p.name) === key)) {
+    e.name = 'A product with this name already exists.'
+  }
+  for (const k of ['costPrice', 'sellingPrice']) {
+    const raw = String(v[k] ?? '').trim()
+    const num = Number(raw)
+    if (raw === '' || !Number.isFinite(num) || num < 0) e[k] = 'Enter a number of 0 or more.'
+  }
+  const stockRaw = String(v.stock ?? '').trim()
+  const stockNum = Number(stockRaw)
+  if (stockRaw === '' || !Number.isFinite(stockNum) || !Number.isInteger(stockNum) || stockNum < 0) {
+    e.stock = 'Enter a whole number of 0 or more.'
   }
   return e
 }
 
 export default function ProductsPage() {
   const { products, dispatch, notify, removeWithUndo } = useData()
+  const [params] = useSearchParams()
   const [panel, setPanel] = useState(null)
+  const initialQuery = params.get('search') ?? ''
 
   const save = (v) => {
     const payload = { name: v.name.trim(), costPrice: Number(v.costPrice), sellingPrice: Number(v.sellingPrice), stock: Number(v.stock) }
@@ -108,6 +124,7 @@ export default function ProductsPage() {
         empty="No products yet. Add a product to start recording orders."
         searchKeys={['name', 'id']}
         searchPlaceholder="Search products…"
+        initialQuery={initialQuery}
         filters={[{ key: 'stockState', label: 'Stock', allLabel: 'Any stock level', options: STOCK_FILTER, accessor: stockState }]}
       />
       {panel && (
@@ -116,7 +133,7 @@ export default function ProductsPage() {
           submitLabel={panel.item ? 'Save changes' : 'Add product'}
           fields={FIELDS}
           initial={panel.item ? Object.fromEntries(FIELDS.map((f) => [f.name, String(panel.item[f.name])])) : EMPTY}
-          validate={validate}
+          validate={(v) => validate(v, products, panel.item?.id)}
           onSubmit={save}
           onClose={() => setPanel(null)}
         />

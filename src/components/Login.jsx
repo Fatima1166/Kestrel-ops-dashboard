@@ -4,12 +4,17 @@ import { Eye, EyeOff, Loader2, Lock, User } from 'lucide-react'
 // Software 3D: perspective-projected terracotta towers (the logomark's bars, grown into a city of
 // data). Drawn on a canvas sized to devicePixelRatio (up to 3x) so edges stay razor sharp on 4K.
 const FACES = [[2, 3, 7, 6, 0, 1, 0], [0, 1, 3, 2, 0, 0, -1], [4, 5, 7, 6, 0, 0, 1], [0, 2, 6, 4, -1, 0, 0], [1, 3, 7, 5, 1, 0, 0]]
-const BASE = [184, 92, 45], BG = [248, 244, 238], N = 7
+const BASE = [184, 92, 45], N = 7
 
 function Scene() {
   const ref = useRef(null)
   useEffect(() => {
     const c = ref.current, ctx = c.getContext('2d')
+    const dark = document.documentElement.dataset.theme === 'dark'
+    const BG = dark ? [23, 18, 15] : [248, 244, 238]
+    const gradTop = dark ? '#241B16' : '#FFFDF9'
+    const gradEdge = dark ? '#140F0C' : '#EADFD2'
+    const strokeRGB = dark ? '245,238,228' : '255,253,249'
     let w, h, dpr, raf, mx = 0, my = 0, sx = 0, sy = 0
     const resize = () => { dpr = Math.min(window.devicePixelRatio || 1, 3); w = c.clientWidth; h = c.clientHeight; c.width = w * dpr; c.height = h * dpr }
     const move = (e) => { mx = e.clientX / window.innerWidth - 0.5; my = e.clientY / window.innerHeight - 0.5 }
@@ -25,7 +30,7 @@ function Scene() {
       const proj = ([X, Y, Z]) => [w / 2 + (X * f) / Z, h * 0.58 - (Y * f) / Z]
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
       const g = ctx.createRadialGradient(w / 2, h * 0.35, 0, w / 2, h * 0.5, Math.max(w, h) * 0.8)
-      g.addColorStop(0, '#FFFDF9'); g.addColorStop(1, '#EADFD2')
+      g.addColorStop(0, gradTop); g.addColorStop(1, gradEdge)
       ctx.fillStyle = g; ctx.fillRect(0, 0, w, h)
       const cells = []
       for (let i = -N; i <= N; i++) for (let j = -N; j <= N; j++) {
@@ -49,7 +54,7 @@ function Scene() {
           q.map(proj).forEach(([px, py], i) => (i ? ctx.lineTo(px, py) : ctx.moveTo(px, py)))
           ctx.closePath()
           ctx.fillStyle = `rgb(${col})`; ctx.fill()
-          ctx.strokeStyle = `rgba(255,253,249,${0.35 * (1 - fog)})`; ctx.lineWidth = 0.8; ctx.stroke()
+          ctx.strokeStyle = `rgba(${strokeRGB},${(dark ? 0.16 : 0.35) * (1 - fog)})`; ctx.lineWidth = 0.8; ctx.stroke()
         }
       }
       if (!still) raf = requestAnimationFrame(frame)
@@ -89,7 +94,7 @@ export default function Login({ onLogin }) {
       <Scene />
       <div onPointerMove={tilt} onPointerLeave={flat} style={{ animation: 'lg-rise .8s cubic-bezier(.16,1,.3,1) both' }} className="relative w-full max-w-[400px]">
         <div ref={card} style={{ transition: 'transform .25s ease-out', transformStyle: 'preserve-3d' }}
-          className="rounded-3xl border border-white/70 bg-card/80 p-8 shadow-lift backdrop-blur-xl">
+          className="rounded-3xl border border-line/80 bg-card/85 p-8 shadow-lift backdrop-blur-xl">
           <div className="mb-7 flex items-center gap-3" style={{ transform: 'translateZ(30px)' }}>
             <svg viewBox="0 0 32 32" className="h-11 w-11" role="img" aria-label="Kestrel Ops">
               <rect width="32" height="32" rx="8" fill="url(#lg-bg)" />

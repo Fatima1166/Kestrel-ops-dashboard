@@ -12,7 +12,8 @@ Built with **React 18 + Vite + Tailwind CSS + Recharts** and **Flask + SQLite**.
 
 | Page | What it does |
 | --- | --- |
-| **Dashboard** | Five KPI cards with period-over-period deltas and live sparklines, a unit-economics strip (AOV, net margin, return rate, sell-through), a daily sales/cost/net-profit trend, profit-vs-loss by product, vendor revenue share, order status split and top products — plus four analytics charts: days of stock left, revenue concentration (Pareto with ABC classes), revenue vs margin bubble and return rate by product. One period control (7 / 30 / 90 days) drives the whole page, and every figure is recalculated live. |
+| **Overview** | Five clickable KPI cards with period-over-period deltas and live sparklines, a unit-economics strip (AOV, net margin, return rate, sell-through), an interactive daily/cumulative sales/cost/net-profit trend, profit-vs-loss by product, interactive vendor revenue share, order status split and top 5 products. |
+| **Analytics** | Inventory & risk dashboard: four dedicated inventory/concentration KPI cards, days of stock left, revenue concentration (Pareto with ABC classes), color-coded revenue vs margin bubble scatter, return rate by product, and a prioritized SKU Health & Action Matrix. One period control (7 / 30 / 90 days) drives both dashboards live. |
 | **Orders** | Full order book with search, status / vendor / product filters, sortable columns and pagination. Sales shows the unit price the order was booked at, so a later reprice never looks like a mistake. Create, edit and delete orders; deletes are undoable from the toast. |
 | **Products** | Catalogue with margin badges, low / out-of-stock flags, search and stock-level filter. Stock moves automatically as orders change status. |
 | **Vendors** | Vendor list with contact, catalogue size, order count and all-time delivered revenue. |
@@ -137,7 +138,8 @@ src/
   context/      DataContext — one reducer for products/vendors/orders, stock effects,
                 price snapshots, undo snapshots, toasts, the live clock and cross-tab sync
   hooks/        useNow — the ticking clock behind every live figure
-  pages/        Dashboard, Products, Vendors, Orders, Reports (lazy-loaded per route)
+  pages/        Dashboard (Executive Overview), Analytics (Inventory & Risk), Products,
+                Vendors, Orders, Reports (lazy-loaded per route)
   utils/        parse (zero-dependency CSV/PDF import), pdf (pdfjs, lazy chunk),
                 metrics (live assembly), chartData (definitions), inventory (stock
                 rules), format, csv, storage

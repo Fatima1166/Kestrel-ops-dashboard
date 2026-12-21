@@ -1,11 +1,12 @@
-import { Suspense, useEffect } from 'react'
+import { Suspense, useEffect, useState } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
-import { FileBarChart2, LayoutDashboard, LogOut, Package, RotateCcw, ShoppingCart, Users } from 'lucide-react'
+import { BarChart3, FileBarChart2, LayoutDashboard, LogOut, Moon, Package, RotateCcw, ShoppingCart, Sun, Users } from 'lucide-react'
 import { Button, PageSkeleton } from './ui.jsx'
 import { useData } from '../context/DataContext.jsx'
 import { useAuth } from './AuthGate.jsx'
 import useNow from '../hooks/useNow.js'
 import { formatDate, timeAgo } from '../utils/format.js'
+import { applyTheme, getSavedTheme } from '../utils/theme.js'
 
 const SW = 1.75
 
@@ -33,7 +34,13 @@ function Logomark() {
 }
 
 const GROUPS = [
-  { title: 'Overview', items: [{ to: '/', label: 'Dashboard', icon: LayoutDashboard }] },
+  {
+    title: 'Dashboards',
+    items: [
+      { to: '/', label: 'Overview', icon: LayoutDashboard },
+      { to: '/analytics', label: 'Analytics', icon: BarChart3 },
+    ],
+  },
   {
     title: 'Operations',
     items: [
@@ -44,12 +51,16 @@ const GROUPS = [
   },
   { title: 'Insights', items: [{ to: '/reports', label: 'Reports', icon: FileBarChart2 }] },
 ]
-const TITLES = { '/': 'Dashboard', '/products': 'Products', '/vendors': 'Vendors', '/orders': 'Orders', '/reports': 'Reports' }
+const TITLES = {
+  '/': 'Executive Overview',
+  '/analytics': 'Inventory & Analytics',
+  '/products': 'Products',
+  '/vendors': 'Vendors',
+  '/orders': 'Orders',
+  '/reports': 'Reports',
+}
 
 function Sidebar() {
-  const { saveStatus, retrySave } = useData()
-  const statusDot = saveStatus === 'error' ? 'bg-bad' : saveStatus === 'saving' ? 'bg-warn' : 'bg-ok'
-  const statusText = saveStatus === 'error' ? 'Save failed · retry' : saveStatus === 'saving' ? 'Saving…' : 'Saved to database'
   return (
     <aside className="sticky top-0 z-20 flex h-screen w-14 shrink-0 flex-col border-r border-line bg-card md:w-60">
       <div className="flex items-center gap-2.5 px-3 py-5 md:px-5">
@@ -92,32 +103,22 @@ function Sidebar() {
           </div>
         ))}
       </nav>
-      <div className="hidden items-center gap-2 border-t border-line p-4 text-[11px] text-mute md:flex">
-        <span className={`relative h-1.5 w-1.5 shrink-0 rounded-full ${statusDot}`}>
-          {saveStatus === 'saved' && <span className="absolute inset-0 rounded-full bg-ok motion-safe:animate-ping" />}
-        </span>
-        {saveStatus === 'error' ? (
-          <button type="button" onClick={retrySave} className="text-left text-badTx underline underline-offset-2 hover:text-bad">
-            v1.2 · {statusText}
-          </button>
-        ) : (
-          <span>v1.2 · {statusText}</span>
-        )}
-      </div>
     </aside>
   )
 }
 
 function TopBar() {
   const { pathname } = useLocation()
-  const { resetData, changedAt } = useData()
+  const { resetData, changedAt, saveStatus, retrySave } = useData()
   const { user, logout } = useAuth()
+  const [theme, setTheme] = useState(getSavedTheme)
   // its own one-second clock so the header ticks without re-rendering the app tree
   const clock = useNow(1000)
   // Reset throws away every edit, so it needs a deliberate confirmation click.
   const confirmReset = () => {
     if (window.confirm('Clear all data? Every product, vendor and order you have added will be permanently removed.')) resetData()
   }
+  const toggleTheme = () => setTheme((prev) => applyTheme(prev === 'dark' ? 'light' : 'dark'))
   return (
     <header className="sticky top-0 z-30 flex h-16 items-center justify-between border-b border-line bg-card/85 px-6 backdrop-blur-md">
       <div className="min-w-0">
@@ -138,6 +139,24 @@ function TopBar() {
           </span>
           <span className="text-[11px] text-mute">updated {timeAgo(changedAt, clock.getTime())}</span>
         </span>
+        {saveStatus === 'error' && (
+          <button
+            type="button"
+            onClick={retrySave}
+            className="rounded-full bg-badBg px-2.5 py-1 text-[11px] font-medium text-badTx ring-1 ring-bad/25 hover:bg-bad/15"
+          >
+            Save failed · Retry
+          </button>
+        )}
+        <Button
+          variant="outline"
+          onClick={toggleTheme}
+          aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+          title={theme === 'dark' ? 'Light mode' : 'Espresso dark mode'}
+          className="px-2.5"
+        >
+          {theme === 'dark' ? <Sun size={15} strokeWidth={SW} /> : <Moon size={15} strokeWidth={SW} />}
+        </Button>
         <Button variant="outline" onClick={confirmReset}>
           <RotateCcw size={15} strokeWidth={SW} />Clear all data
         </Button>
@@ -156,13 +175,13 @@ function Toast() {
     <div
       key={toast.id}
       role="status"
-      className="anim-toast no-print fixed bottom-6 right-6 z-50 flex items-center gap-3 rounded-xl bg-ink px-4 py-3 text-sm text-white shadow-toast ring-1 ring-white/10"
+      className="anim-toast no-print fixed bottom-6 right-6 z-50 flex items-center gap-3 rounded-xl bg-ink px-4 py-3 text-sm text-card shadow-toast ring-1 ring-line/30"
     >
       <span>{toast.message}</span>
       {toast.action && (
         <Button
           variant="outline"
-          className="border-white/20 bg-white/10 text-white hover:border-white/30 hover:bg-white/20 hover:text-white"
+          className="border-card/25 bg-card/10 text-card hover:border-card/40 hover:bg-card/20 hover:text-card"
           onClick={toast.action.onClick}
         >
           {toast.action.label}

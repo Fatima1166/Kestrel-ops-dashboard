@@ -17,6 +17,8 @@ export default function OrdersPage() {
   const { orders, products, vendors, dispatch, notify, removeWithUndo } = useData()
   const [params, setParams] = useSearchParams()
   const [panel, setPanel] = useState(params.get('new') ? {} : null)
+  const statusParam = params.get('status') ?? ''
+  const initialFilters = useMemo(() => (statusParam ? { status: statusParam } : {}), [statusParam])
 
   const pm = useMemo(() => Object.fromEntries(products.map((p) => [p.id, p])), [products])
   const vm = useMemo(() => Object.fromEntries(vendors.map((v) => [v.id, v])), [vendors])
@@ -30,11 +32,13 @@ export default function OrdersPage() {
   function validate(v) {
     const e = {}
     const product = pm[v.productId]
-    const qty = Number(v.quantity)
+    const qtyRaw = String(v.quantity ?? '').trim()
+    const qty = Number(qtyRaw)
     if (!v.productId) e.productId = 'Select a product.'
     if (!v.vendorId) e.vendorId = 'Select a vendor.'
-    if (!Number.isInteger(qty) || qty < 1) e.quantity = 'Enter a whole number of 1 or more.'
-    else if (v.status === 'delivered' && product) {
+    if (qtyRaw === '' || !Number.isFinite(qty) || !Number.isInteger(qty) || qty < 1) {
+      e.quantity = 'Enter a whole number of 1 or more.'
+    } else if (v.status === 'delivered' && product) {
       const max = availableStock(product, panel?.item)
       if (qty > max) e.quantity = max === 0 ? `${product.name} is out of stock.` : `Only ${max} in stock for ${product.name}.`
     }
@@ -109,6 +113,7 @@ export default function OrdersPage() {
         empty="No orders yet. Add an order to see sales and profit."
         searchKeys={['id', 'product', 'vendor', 'status']}
         searchPlaceholder="Search order ID, product, vendor…"
+        initialFilters={initialFilters}
         filters={[
           { key: 'status', label: 'Status', allLabel: 'All statuses', options: STATUS },
           { key: 'vendorId', label: 'Vendor', allLabel: 'All vendors', options: vendors.map((v) => ({ value: v.id, label: v.name })) },
