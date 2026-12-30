@@ -1,10 +1,11 @@
 import { useMemo, useState } from 'react'
-import { Plus } from 'lucide-react'
+import { Link2, Plus, Trophy, Users, Wallet } from 'lucide-react'
 import { ACTIONS_COL, Button, FormPanel, PageHeader, RowActions } from '../components/ui.jsx'
 import DataTable from '../components/DataTable.jsx'
+import PageKPICards from '../components/PageKPICards.jsx'
 import { useData } from '../context/DataContext.jsx'
 import { summarize } from '../utils/chartData.js'
-import { formatCurrency } from '../utils/format.js'
+import { formatCurrency, formatKpiCount, formatKpiCurrency, formatPercent } from '../utils/format.js'
 import { normalizeName } from '../utils/parse.js'
 
 function validate(v, vendors, editingId) {
@@ -33,6 +34,58 @@ export default function VendorsPage() {
     }),
     [vendors, orders, products]
   )
+
+  const kpis = useMemo(() => {
+    const activeVendors = rows.filter((r) => r.orders > 0).length
+    const totalOrders = rows.reduce((s, r) => s + r.orders, 0)
+    const totalSales = rows.reduce((s, r) => s + r.sales, 0)
+    const totalSupplied = rows.reduce((s, r) => s + r.supplied, 0)
+    const avgSupplied = vendors.length ? (totalSupplied / vendors.length).toFixed(1) : '0'
+    const topVendor = rows.reduce((best, r) => (r.sales > (best?.sales ?? 0) ? r : best), null)
+    const topShare = topVendor && totalSales > 0 ? (topVendor.sales / totalSales) * 100 : 0
+
+    return [
+      {
+        label: 'Total Vendors',
+        value: vendors.length,
+        hint: `${formatKpiCount(activeVendors)} active`,
+        badge: vendors.length ? (activeVendors === vendors.length ? 'All active' : `${vendors.length - activeVendors} idle`) : undefined,
+        badgeTone: activeVendors === vendors.length && vendors.length > 0 ? 'ok' : 'neutral',
+        icon: Users,
+        color: '#B85C2D',
+        title: `${vendors.length.toLocaleString('en-US')} vendors`,
+      },
+      {
+        label: 'Delivered Sales',
+        value: totalSales,
+        format: formatKpiCurrency,
+        hint: `${formatKpiCount(totalOrders)} orders`,
+        badge: activeVendors > 0 ? 'All time' : undefined,
+        badgeTone: 'ok',
+        icon: Wallet,
+        color: '#477A63',
+        title: `Delivered sales: ${formatCurrency(totalSales)} across ${totalOrders.toLocaleString('en-US')} orders`,
+      },
+      {
+        label: 'Products Linked',
+        value: totalSupplied,
+        hint: `${avgSupplied} avg per vendor`,
+        icon: Link2,
+        color: '#B9752F',
+        title: `${totalSupplied.toLocaleString('en-US')} product links`,
+      },
+      {
+        label: 'Top Vendor',
+        value: topVendor?.name ?? '—',
+        hint: topVendor ? formatKpiCurrency(topVendor.sales) : 'No sales yet',
+        badge: topVendor && topShare > 0 ? formatPercent(topShare) : undefined,
+        badgeTone: 'ok',
+        icon: Trophy,
+        color: '#B85C2D',
+        title: topVendor ? `${topVendor.name}: ${formatCurrency(topVendor.sales)} (${formatPercent(topShare)})` : undefined,
+      },
+    ]
+  }, [rows, vendors.length])
   // Labels carry the unit and the optional-ness the validator enforces, so nobody
   // has to submit a blank form to learn what a field is for.
   const fields = [
@@ -85,9 +138,10 @@ export default function VendorsPage() {
 
   return (
     <>
-      <PageHeader title="Vendors" subtitle={`${vendors.length} vendors`}>
+      <PageHeader title="Vendors" subtitle={`${formatKpiCount(vendors.length)} vendors`}>
         <Button onClick={() => setPanel({})}><Plus size={16} strokeWidth={1.75} />Add Vendor</Button>
       </PageHeader>
+      <PageKPICards items={kpis} />
       <DataTable
         columns={columns}
         rows={rows}

@@ -244,9 +244,9 @@ MIT — see [LICENSE](LICENSE).
 
 ---
 
-## Backend, database and login (v1.2)
+## Backend, multi-user database, Google Sign-In & 3D Home page (v1.4)
 
-Data now lives on a **Python (Flask) + SQLite** backend instead of the browser.
+Data lives on a **Python (Flask) + SQLite** backend with **per-user data isolation** and **Google OAuth 2.0 (Authorization Code + PKCE)** authentication only — no login/signup password screens.
 
 ```bash
 pip install -r backend/requirements.txt
@@ -257,7 +257,7 @@ python backend/app.py            # http://127.0.0.1:5000  (serves the built app 
 Development with hot reload: run `python backend/app.py` in one terminal and `npm run dev` in another (Vite proxies `/api`).
 On Windows, `run.bat` does all of it in one go.
 
-- **Login:** default username `admin`, password `ops@2026` (override on first run with `OPS_ADMIN_USER` / `OPS_ADMIN_PASSWORD`). Passwords are stored only as a salted scrypt hash in `backend/ops.db` (never plain text). Sessions use a signed, HttpOnly cookie (12 h; set `OPS_SECURE_COOKIE=1` behind HTTPS); five wrong attempts per minute are throttled. Change the password by deleting the row in `users` and restarting with `OPS_ADMIN_PASSWORD` set.
-- **Tables:** `users`, `meta`, `products`, `vendors`, `orders` (SQLite file `backend/ops.db`; override with `OPS_DB`).
-- **API:** `POST /api/login`, `POST /api/logout`, `GET /api/session`, `GET|PUT /api/state` (login required).
-- All dashboard logic (metrics, stock rules, imports, undo, cross-tab sync) is unchanged.
+- **Routes:** `/` (public 3D modeling Home page powered by Three.js with **Continue with Google**), `/dashboard`, `/analytics`, `/products`, `/vendors`, `/orders`, `/reports` (all protected; signed-out visitors redirect to `/`).
+- **Continue with Google:** Copy [`.env.example`](.env.example) to `.env`, set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` from Google Cloud Console, add origins `http://localhost:5173` & `http://127.0.0.1:5000`, add redirect URIs `http://localhost:5173/api/auth/google/callback` & `http://127.0.0.1:5000/api/auth/google/callback`, and restart `python backend/app.py`. Existing accounts with the same verified email link automatically.
+- **Multi-user isolation:** Every Google user gets their own isolated `products`, `vendors`, and `orders` rows scoped by `user_id` with composite primary keys `(user_id, id)`. Existing legacy database rows remain safely preserved.
+- **API:** `GET /api/session`, `GET /api/auth/google`, `GET /api/auth/google/callback`, `POST /api/logout`, `PATCH /api/account`, `GET|PUT /api/state` (login required).

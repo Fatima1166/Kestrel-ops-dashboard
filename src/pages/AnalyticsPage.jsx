@@ -21,10 +21,10 @@ export default function AnalyticsPage() {
 
   return (
     <div className="space-y-5">
-      <PageHeader title="Inventory & risk analytics" subtitle={`Stock runway, SKU margins, ABC concentration & return rates for the last ${range} days`}>
+      <PageHeader title="Inventory & analytics" subtitle={`Stock, margins & returns · last ${range} days`}>
         <div className="flex flex-wrap items-center gap-2">
           <Link
-            to="/"
+            to="/dashboard"
             className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-card px-3 py-2 text-[13px] font-medium text-ink2 transition-colors hover:border-strong hover:bg-hover hover:text-ink"
           >
             <ArrowLeft size={14} strokeWidth={1.75} />Executive overview

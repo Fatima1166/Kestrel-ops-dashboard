@@ -6,7 +6,7 @@ import { Badge, Card, EmptyState } from './ui.jsx'
 import { useData } from '../context/DataContext.jsx'
 import { getPareto, getProductAnalytics, getOrderStatus, getProfitByProduct, getReturnRateByProduct, getSalesByVendor, getTopProducts } from '../utils/chartData.js'
 import { pctChange } from '../utils/metrics.js'
-import { formatCompact, formatCurrency, formatDate, formatDuration, formatPercent, truncate } from '../utils/format.js'
+import { formatCompact, formatCurrency, formatDate, formatKpiCount, formatKpiCurrency, formatPercent, truncate } from '../utils/format.js'
 
 const cx = (...c) => c.filter(Boolean).join(' ')
 const SW = 1.75
@@ -181,8 +181,8 @@ export function LiveRangeBar() {
       </p>
       <p className="flex items-center gap-2 text-xs text-mute">
         <span>
-          Today so far <span className="font-semibold text-ink">{today.count}</span> orders ·{' '}
-          <span className="font-semibold text-ink">{formatCurrency(today.sales)}</span>
+          Today <span className="font-semibold text-ink">{formatKpiCount(today.count)}</span> orders ·{' '}
+          <span className="font-semibold text-ink" title={formatCurrency(today.sales)}>{formatKpiCurrency(today.sales)}</span>
         </span>
         <span
           className="hidden h-1 w-24 overflow-hidden rounded-full bg-line sm:block"
@@ -201,21 +201,21 @@ export function KPICards() {
   const { metrics } = useData()
   const { cur, prev, trend } = metrics
   const cards = [
-    { label: 'Total Sales', hint: 'delivered revenue', fmt: formatCurrency, now: cur.sales, was: prev.sales, spark: 'sales', color: C.sales, icon: TrendingUp, to: '/orders?status=delivered' },
-    { label: 'Net Profit', hint: 'after returned COGS', fmt: formatCurrency, now: cur.netProfit, was: prev.netProfit, spark: 'profit', color: C.profit, icon: Wallet, to: '/orders' },
-    { label: 'Pending Pipeline', hint: 'booked, not shipped', fmt: formatCurrency, now: cur.pipeline, was: prev.pipeline, spark: 'pipeline', color: C.pipeline, icon: Clock, to: '/orders?status=pending' },
-    { label: 'Total Loss', hint: 'returns + negative margin', fmt: formatCurrency, now: cur.loss, was: prev.loss, spark: 'loss', color: C.loss, icon: ArrowDownRight, inverse: true, to: '/orders?status=returned' },
-    { label: 'Orders', hint: orderSplit(cur), fmt: (n) => Math.round(n).toLocaleString('en-US'), now: cur.count, was: prev.count, spark: 'count', color: C.sales, icon: ShoppingCart, to: '/orders' },
+    { label: 'Total Sales', hint: 'delivered revenue', fmt: formatKpiCurrency, exact: formatCurrency, now: cur.sales, was: prev.sales, spark: 'sales', color: C.sales, icon: TrendingUp, to: '/orders?status=delivered' },
+    { label: 'Net Profit', hint: 'after returns', fmt: formatKpiCurrency, exact: formatCurrency, now: cur.netProfit, was: prev.netProfit, spark: 'profit', color: C.profit, icon: Wallet, to: '/orders' },
+    { label: 'Pending Pipeline', hint: 'awaiting shipment', fmt: formatKpiCurrency, exact: formatCurrency, now: cur.pipeline, was: prev.pipeline, spark: 'pipeline', color: C.pipeline, icon: Clock, to: '/orders?status=pending' },
+    { label: 'Total Loss', hint: 'returns & shortfall', fmt: formatKpiCurrency, exact: formatCurrency, now: cur.loss, was: prev.loss, spark: 'loss', color: C.loss, icon: ArrowDownRight, inverse: true, to: '/orders?status=returned' },
+    { label: 'Orders', hint: orderSplit(cur), fmt: formatKpiCount, exact: (n) => Math.round(n).toLocaleString('en-US'), now: cur.count, was: prev.count, spark: 'count', color: C.sales, icon: ShoppingCart, to: '/orders' },
   ]
   return (
     <div>
       <LiveRangeBar />
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
-        {cards.map(({ label, hint, fmt, now: value, was, spark, color, icon: Icon, inverse, to }, i) => {
+        {cards.map(({ label, hint, fmt, exact, now: value, was, spark, color, icon: Icon, inverse, to }, i) => {
           const delta = pctChange(value, was)
           const good = delta === null ? true : inverse ? delta <= 0 : delta >= 0
           return (
-            <Link key={label} to={to} className="group block h-full rounded-xl focus:outline-none" title={`Inspect ${label.toLowerCase()} in Orders`}>
+            <Link key={label} to={to} className="group block h-full rounded-xl focus:outline-none" title={`${label}: ${exact(value)}`}>
               <Card hover className="rise flex h-full flex-col p-5 group-focus-visible:ring-2 group-focus-visible:ring-accent" style={{ '--i': i + 1 }}>
                 <div className="flex min-h-[32px] items-start justify-between gap-3">
                   <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-mute">{label}</p>
@@ -278,9 +278,10 @@ export function AnalyticsKPICards() {
     },
     {
       label: 'Stock Value (Cost)',
-      value: formatCurrency(costValue),
-      sub: `Retail ${formatCompact(retailValue)} · ${totalUnits} units`,
-      badge: `${products.length} SKUs`,
+      value: formatKpiCurrency(costValue),
+      title: `Stock value: ${formatCurrency(costValue)} (retail ${formatCurrency(retailValue)})`,
+      sub: `Retail ${formatKpiCurrency(retailValue)} · ${formatKpiCount(totalUnits)} units`,
+      badge: `${formatKpiCount(products.length)} SKUs`,
       tone: 'neutral',
       color: C.sales,
       icon: Boxes,
@@ -313,7 +314,7 @@ export function AnalyticsKPICards() {
       <LiveRangeBar />
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {cards.map((c, i) => (
-          <Link key={c.label} to={c.to} className="group block h-full rounded-xl focus:outline-none">
+          <Link key={c.label} to={c.to} className="group block h-full rounded-xl focus:outline-none" title={c.title}>
             <Card hover className="rise flex h-full flex-col p-5 group-focus-visible:ring-2 group-focus-visible:ring-accent" style={{ '--i': i + 1 }}>
               <div className="flex min-h-[32px] items-start justify-between gap-3">
                 <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-mute">{c.label}</p>
@@ -364,29 +365,25 @@ export function Live({ children }) {
 }
 
 export function MetricsStrip() {
-  const { metrics, now } = useData()
+  const { metrics } = useData()
   const d = metrics.derived
-  const rollover = metrics.window.end.getTime() - now.getTime()
   const stats = [
-    { label: 'Avg Order Value', value: d.aov, fmt: formatCurrency, change: pctChange(d.aov, d.prevAov), kind: '%', sub: `${metrics.cur.delivered} delivered orders` },
-    { label: 'Net Margin', value: d.marginPct, fmt: formatPercent, change: d.marginPct - d.prevMarginPct, kind: 'pp', sub: 'net profit ÷ delivered sales' },
-    { label: 'Return Rate', value: d.returnRate, fmt: formatPercent, change: d.returnRate - d.prevReturnRate, kind: 'pp', inverse: true, sub: `${metrics.cur.returned} of ${metrics.cur.count} total orders` },
-    { label: 'Sell-Through', value: d.sellThroughPct, fmt: formatPercent, change: null, kind: '', sub: `${d.soldUnits} shipped · ${d.stockUnits} units in stock` },
+    { label: 'Avg Order Value', value: d.aov, fmt: formatKpiCurrency, exact: formatCurrency, change: pctChange(d.aov, d.prevAov), kind: '%', sub: `${formatKpiCount(metrics.cur.delivered)} delivered` },
+    { label: 'Net Margin', value: d.marginPct, fmt: formatPercent, exact: formatPercent, change: d.marginPct - d.prevMarginPct, kind: 'pp', sub: 'profit ÷ sales' },
+    { label: 'Return Rate', value: d.returnRate, fmt: formatPercent, exact: formatPercent, change: d.returnRate - d.prevReturnRate, kind: 'pp', inverse: true, sub: `${formatKpiCount(metrics.cur.returned)} of ${formatKpiCount(metrics.cur.count)} orders` },
+    { label: 'Sell-Through', value: d.sellThroughPct, fmt: formatPercent, exact: formatPercent, change: null, kind: '', sub: `${formatKpiCount(d.soldUnits)} shipped · ${formatKpiCount(d.stockUnits)} left` },
   ]
   return (
     <Card hover className="rise overflow-hidden" style={{ '--i': 6 }}>
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-5 py-3">
         <h3 className="text-sm font-semibold tracking-[-0.01em] text-ink">Unit Economics</h3>
-        <div className="flex items-center gap-2 text-[11px] text-mute">
-          <Live>recalculates on every change</Live>
-          <span className="hidden sm:inline">· window rolls over in {formatDuration(rollover)}</span>
-        </div>
+        <Live>Live</Live>
       </div>
       <div className="grid grid-cols-2 divide-x divide-y divide-line xl:grid-cols-4 xl:divide-y-0">
-        {stats.map(({ label, value, fmt, change, kind, inverse, sub }) => {
+        {stats.map(({ label, value, fmt, exact, change, kind, inverse, sub }) => {
           const good = change === null ? true : inverse ? change <= 0 : change >= 0
           return (
-            <div key={label} className="px-5 py-4">
+            <div key={label} className="px-5 py-4" title={`${label}: ${exact(value)}`}>
               <p className="text-[10px] font-semibold uppercase tracking-[0.08em] text-mute">{label}</p>
               <p className="mt-1.5 text-[19px] font-semibold leading-none tracking-[-0.025em] text-ink">
                 <AnimatedValue value={value} format={fmt} />

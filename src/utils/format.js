@@ -9,6 +9,31 @@ export function formatCompact(n) {
   return String(Math.round(n))
 }
 
+// Instagram-style compact KPI formatting: 950 -> "950", 1250 -> "1.3K",
+// 125400 -> "125K", 1500000 -> "1.5M", 2400000000 -> "2.4B"
+export function formatKpiCount(n) {
+  const num = Number(n) || 0
+  const sign = num < 0 ? '-' : ''
+  const a = Math.abs(num)
+  const trim = (v) => (v >= 100 ? String(Math.round(v)) : v.toFixed(1).replace(/\.0$/, ''))
+  if (a >= 1e9) return `${sign}${trim(a / 1e9)}B`
+  if (a >= 1e6) {
+    const val = Number(trim(a / 1e6))
+    return val >= 1000 ? `${sign}1B` : `${sign}${val}M`
+  }
+  if (a >= 1e3) {
+    const val = Number(trim(a / 1e3))
+    return val >= 1000 ? `${sign}1M` : `${sign}${val}K`
+  }
+  return `${sign}${Math.round(a).toLocaleString('en-US')}`
+}
+
+export function formatKpiCurrency(n) {
+  const num = Number(n) || 0
+  const sign = num < 0 ? '-' : ''
+  return `${sign}Rs ${formatKpiCount(Math.abs(num))}`
+}
+
 export const formatDate = (iso, pattern = 'dd MMM yyyy') => format(typeof iso === 'string' ? parseISO(iso) : iso, pattern)
 export const formatPercent = (n) => `${n.toFixed(1)}%`
 export const truncate = (s, n) => (s.length > n ? `${s.slice(0, n - 1)}…` : s)

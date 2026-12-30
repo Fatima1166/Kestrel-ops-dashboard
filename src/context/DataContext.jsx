@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useRef, useState } from 'react'
 import { parseISO, setHours } from 'date-fns'
-import { cancelPendingSave, clearState, fetchState, flushSave, hasPendingSave, loadState, saveState, STATE_KEY, validState } from '../utils/storage'
+import { cancelPendingSave, clearState, fetchState, flushSave, hasPendingSave, loadState, saveState, syncKeyFor, validState } from '../utils/storage'
 import { useAuth } from '../components/AuthGate.jsx'
 import { applyStockChanges, stockChangesFor } from '../utils/inventory'
 import { normalizeName } from '../utils/parse.js'
@@ -133,6 +133,7 @@ const DataContext = createContext(null)
 export function DataProvider({ children }) {
   const auth = useAuth()
   const expireSession = auth?.expireSession
+  const userId = auth?.user?.id ?? null
   const [state, dispatch] = useReducer(reducer, emptyState, loadState)
   const [hydrated, setHydrated] = useState(false)
   const [saveStatus, setSaveStatus] = useState('saved') // 'saved' | 'saving' | 'error'
@@ -168,12 +169,12 @@ export function DataProvider({ children }) {
           saveState(latest.current, {
             onSaved: () => { setSaveStatus('saved'); setChangedAt(Date.now()); notify('Saved to database') },
             onError: handleSaveError,
-          })
+          }, userId)
           flushSave()
         },
       })
     },
-    [expireSession, notify]
+    [expireSession, notify, userId]
   )
 
   const persistSnapshot = useCallback(
@@ -182,9 +183,9 @@ export function DataProvider({ children }) {
       saveState(nextState, {
         onSaved: () => setSaveStatus('saved'),
         onError: handleSaveError,
-      })
+      }, userId)
     },
-    [handleSaveError]
+    [handleSaveError, userId]
   )
 
   const retrySave = useCallback(() => {
@@ -192,9 +193,9 @@ export function DataProvider({ children }) {
     saveState(latest.current, {
       onSaved: () => { setSaveStatus('saved'); setChangedAt(Date.now()); notify('Saved to database') },
       onError: handleSaveError,
-    })
+    }, userId)
     flushSave()
-  }, [handleSaveError, notify])
+  }, [handleSaveError, notify, userId])
 
   // Live clock: the dashboard recalculates on this tick rather than at mount.
   const now = useNow(15000)
@@ -256,8 +257,9 @@ export function DataProvider({ children }) {
   // Another tab saved: it pings through localStorage, this tab pulls the fresh snapshot.
   // Last-write-wins, offered with an Undo so the edits being replaced are one click away.
   useEffect(() => {
+    const syncKey = syncKeyFor(userId)
     const onStorage = (e) => {
-      if (e.key !== STATE_KEY || hasPendingSave()) return
+      if (e.key !== syncKey || hasPendingSave()) return
       const mine = latest.current
       fetchState()
         .then((next) => {
@@ -277,7 +279,7 @@ export function DataProvider({ children }) {
     }
     window.addEventListener('storage', onStorage)
     return () => window.removeEventListener('storage', onStorage)
-  }, [notify])
+  }, [notify, userId])
 
   const removeWithUndo = useCallback(
     (action, subject) => {
@@ -301,13 +303,13 @@ export function DataProvider({ children }) {
     setSaveStatus('saving')
     dispatch({ type: 'RESET' })
     setChangedAt(Date.now())
-    clearState()
+    clearState(userId)
       .then(() => {
         setSaveStatus('saved')
         notify('All data cleared — start fresh by adding products, vendors and orders')
       })
       .catch(handleSaveError)
-  }, [notify, handleSaveError])
+  }, [notify, handleSaveError, userId])
 
   const value = useMemo(
     () => ({

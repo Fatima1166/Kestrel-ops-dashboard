@@ -22,7 +22,7 @@ export default function DashboardPage() {
 
   return (
     <div className="space-y-5">
-      <PageHeader title="Executive overview" subtitle={`Revenue, profit & fulfillment for the last ${range} days · sales exclude pending and returned orders`}>
+      <PageHeader title="Executive overview" subtitle={`Last ${range} days`}>
         <div className="flex flex-wrap items-center gap-2">
           <Link
             to="/analytics"

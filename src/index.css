@@ -209,6 +209,14 @@ button, a, input, select {
 .spark-line { stroke-dasharray: 1; stroke-dashoffset: 1; animation: draw 900ms var(--ease-out) 200ms forwards; }
 .spark-fill { animation: fade-in 500ms var(--ease-out) 420ms both; }
 
+/* Gentle floating motion for Home page 3D depth chips. */
+@keyframes hero-bob {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-7px); }
+}
+.hero-float { animation: hero-bob 4.8s ease-in-out infinite; }
+.hero-float-delayed { animation: hero-bob 5.4s ease-in-out 0.9s infinite; }
+
 .recharts-surface:focus { outline: none; }
 .recharts-text { fill: var(--muted); }
 
@@ -219,6 +227,7 @@ button, a, input, select {
   .card-hover:hover { transform: none; }
   .spark-line { animation: none; stroke-dashoffset: 0; }
   .spark-fill { animation: none; }
+  .hero-float, .hero-float-delayed { animation: none; }
   * { scroll-behavior: auto; }
 }
 

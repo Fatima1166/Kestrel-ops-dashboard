@@ -5,7 +5,7 @@ import { Button, Card, Input, PageHeader, Select, SegmentedControl, Table } from
 import { useData } from '../context/DataContext.jsx'
 import { summarize } from '../utils/chartData.js'
 import { buildCsv, downloadCsv } from '../utils/csv.js'
-import { formatCurrency } from '../utils/format.js'
+import { formatCurrency, formatKpiCurrency } from '../utils/format.js'
 
 const TYPES = [
   { value: 'daily', label: 'Daily' }, { value: 'weekly', label: 'Weekly' }, { value: 'monthly', label: 'Monthly' },
@@ -63,7 +63,7 @@ export default function ReportsPage() {
 
   return (
     <>
-      <PageHeader title="Reports" subtitle="Filter orders and export the results" />
+      <PageHeader title="Reports" subtitle="Date, product & vendor reports" />
       <div className="flex flex-col gap-5 lg:flex-row lg:items-start">
         <Card className="rise no-print w-full space-y-4 p-5 lg:w-[280px] lg:shrink-0" style={{ '--i': 1 }}>
           <h2 className="text-[11px] font-semibold uppercase tracking-[0.08em] text-mute">Filters</h2>
@@ -94,9 +94,9 @@ export default function ReportsPage() {
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-5">
               {summary.map(([label, value], i) => (
-                <div key={label} className={`px-5 py-4 ${i < summary.length - 1 ? 'sm:border-r border-line' : ''}`}>
+                <div key={label} title={`${label}: ${formatCurrency(value)}`} className={`px-5 py-4 ${i < summary.length - 1 ? 'sm:border-r border-line' : ''}`}>
                   <p className="text-[10px] font-semibold uppercase tracking-[0.08em] text-mute">{label}</p>
-                  <p className={`mt-1.5 text-[19px] font-semibold tracking-[-0.025em] ${label === 'Loss' && value > 0 ? 'text-bad' : label === 'Net Profit' ? (value >= 0 ? 'text-ok' : 'text-bad') : 'text-ink'}`}>{formatCurrency(value)}</p>
+                  <p className={`mt-1.5 text-[19px] font-semibold tracking-[-0.025em] ${label === 'Loss' && value > 0 ? 'text-bad' : label === 'Net Profit' ? (value >= 0 ? 'text-ok' : 'text-bad') : 'text-ink'}`}>{formatKpiCurrency(value)}</p>
                 </div>
               ))}
             </div>

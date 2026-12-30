@@ -1,10 +1,11 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { Plus } from 'lucide-react'
+import { AlertTriangle, Boxes, Package, Percent, Plus } from 'lucide-react'
 import { ACTIONS_COL, Badge, Button, FormPanel, PageHeader, RowActions } from '../components/ui.jsx'
 import DataTable from '../components/DataTable.jsx'
+import PageKPICards from '../components/PageKPICards.jsx'
 import { useData } from '../context/DataContext.jsx'
-import { formatCurrency, formatPercent } from '../utils/format.js'
+import { formatCurrency, formatKpiCount, formatKpiCurrency, formatPercent } from '../utils/format.js'
 import { normalizeName } from '../utils/parse.js'
 
 const LOW_STOCK = 10
@@ -54,7 +55,69 @@ export default function ProductsPage() {
   const { products, dispatch, notify, removeWithUndo } = useData()
   const [params] = useSearchParams()
   const [panel, setPanel] = useState(null)
+  const [stockFilter, setStockFilter] = useState('')
   const initialQuery = params.get('search') ?? ''
+  const initialFilters = useMemo(() => (stockFilter ? { stockState: stockFilter } : {}), [stockFilter])
+
+  const kpis = useMemo(() => {
+    const totalUnits = products.reduce((s, p) => s + (Number(p.stock) || 0), 0)
+    const costValue = products.reduce((s, p) => s + (Number(p.stock) || 0) * (Number(p.costPrice) || 0), 0)
+    const retailValue = products.reduce((s, p) => s + (Number(p.stock) || 0) * (Number(p.sellingPrice) || 0), 0)
+    const avgMargin = products.length ? products.reduce((s, p) => s + margin(p), 0) / products.length : 0
+    const healthyMargin = products.filter((p) => margin(p) > 20).length
+    const outCount = products.filter((p) => p.stock === 0).length
+    const lowCount = products.filter((p) => p.stock > 0 && p.stock <= LOW_STOCK).length
+    const toggleStock = (next) => setStockFilter((prev) => (!next || prev === next ? '' : next))
+    const alertTarget = outCount > 0 ? 'out' : lowCount > 0 ? 'low' : ''
+
+    return [
+      {
+        label: 'Total Products',
+        value: products.length,
+        hint: `${formatKpiCount(totalUnits)} units`,
+        badge: products.length ? `${formatKpiCount(products.length - outCount - lowCount)} healthy` : undefined,
+        badgeTone: 'ok',
+        icon: Package,
+        color: '#B85C2D',
+        title: `${products.length.toLocaleString('en-US')} products · ${totalUnits.toLocaleString('en-US')} units on hand`,
+        onClick: () => toggleStock(''),
+      },
+      {
+        label: 'Inventory Value',
+        value: costValue,
+        format: formatKpiCurrency,
+        hint: `Retail ${formatKpiCurrency(retailValue)}`,
+        badge: retailValue > costValue ? `+${formatKpiCurrency(retailValue - costValue)}` : undefined,
+        badgeTone: 'ok',
+        icon: Boxes,
+        color: '#477A63',
+        title: `Cost ${formatCurrency(costValue)} · Retail ${formatCurrency(retailValue)}`,
+      },
+      {
+        label: 'Avg Margin',
+        value: avgMargin,
+        format: formatPercent,
+        hint: `${healthyMargin} of ${products.length} > 20%`,
+        badge: avgMargin > 20 ? 'Healthy' : avgMargin >= 5 ? 'Thin' : products.length ? 'Low' : undefined,
+        badgeTone: avgMargin > 20 ? 'ok' : avgMargin >= 5 ? 'warn' : 'bad',
+        icon: Percent,
+        color: '#B9752F',
+        title: `Average margin: ${formatPercent(avgMargin)}`,
+      },
+      {
+        label: 'Low / Out of Stock',
+        value: lowCount + outCount,
+        hint: `${lowCount} low · ${outCount} out`,
+        badge: outCount > 0 ? 'Restock' : lowCount > 0 ? 'Watch' : products.length ? 'OK' : undefined,
+        badgeTone: outCount > 0 ? 'bad' : lowCount > 0 ? 'warn' : 'ok',
+        icon: AlertTriangle,
+        color: outCount > 0 ? '#C94F45' : lowCount > 0 ? '#B9752F' : '#477A63',
+        active: Boolean(stockFilter && (stockFilter === 'out' || stockFilter === 'low')),
+        title: `${lowCount} low stock · ${outCount} out of stock`,
+        onClick: alertTarget ? () => toggleStock(alertTarget) : undefined,
+      },
+    ]
+  }, [products, stockFilter])
 
   const save = (v) => {
     const payload = { name: v.name.trim(), costPrice: Number(v.costPrice), sellingPrice: Number(v.sellingPrice), stock: Number(v.stock) }
@@ -115,9 +178,10 @@ export default function ProductsPage() {
 
   return (
     <>
-      <PageHeader title="Products" subtitle={`${products.length} products`}>
+      <PageHeader title="Products" subtitle={`${formatKpiCount(products.length)} products`}>
         <Button onClick={() => setPanel({})}><Plus size={16} strokeWidth={1.75} />Add Product</Button>
       </PageHeader>
+      <PageKPICards items={kpis} />
       <DataTable
         columns={columns}
         rows={products}
@@ -125,6 +189,7 @@ export default function ProductsPage() {
         searchKeys={['name', 'id']}
         searchPlaceholder="Search products…"
         initialQuery={initialQuery}
+        initialFilters={initialFilters}
         filters={[{ key: 'stockState', label: 'Stock', allLabel: 'Any stock level', options: STOCK_FILTER, accessor: stockState }]}
       />
       {panel && (

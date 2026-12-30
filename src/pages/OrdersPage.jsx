@@ -1,12 +1,13 @@
 import { useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { Plus } from 'lucide-react'
+import { CheckCircle2, Clock, Plus, RotateCcw, ShoppingCart } from 'lucide-react'
 import { ACTIONS_COL, Badge, Button, FormPanel, PageHeader, RowActions } from '../components/ui.jsx'
 import DataTable from '../components/DataTable.jsx'
+import PageKPICards from '../components/PageKPICards.jsx'
 import { useData } from '../context/DataContext.jsx'
-import { calc } from '../utils/chartData.js'
+import { calc, summarize } from '../utils/chartData.js'
 import { availableStock } from '../utils/inventory.js'
-import { formatCurrency, formatDate } from '../utils/format.js'
+import { formatCurrency, formatDate, formatKpiCount, formatKpiCurrency, formatPercent } from '../utils/format.js'
 
 const STATUS = [{ value: 'pending', label: 'Pending' }, { value: 'delivered', label: 'Delivered' }, { value: 'returned', label: 'Returned' }]
 const TONE = { delivered: 'ok', pending: 'warn', returned: 'bad' }
@@ -27,6 +28,69 @@ export default function OrdersPage() {
       .sort((a, b) => b.date.localeCompare(a.date)),
     [orders, pm, vm]
   )
+
+  const kpis = useMemo(() => {
+    const s = summarize(orders, products)
+    const totalUnits = orders.reduce((acc, o) => acc + (Number(o.quantity) || 0), 0)
+    const delRate = s.count ? (s.delivered / s.count) * 100 : 0
+    const retRate = s.count ? (s.returned / s.count) * 100 : 0
+    const toggleStatus = (next) => {
+      const p = new URLSearchParams(params)
+      if (!next || statusParam === next) p.delete('status')
+      else p.set('status', next)
+      setParams(p, { replace: true })
+    }
+    return [
+      {
+        label: 'Total Orders',
+        value: s.count,
+        hint: `${formatKpiCount(totalUnits)} units`,
+        badge: s.count ? formatKpiCurrency(s.netProfit) : undefined,
+        badgeTone: s.netProfit >= 0 ? 'ok' : 'bad',
+        icon: ShoppingCart,
+        color: '#B85C2D',
+        active: false,
+        title: `${s.count.toLocaleString('en-US')} orders · net profit ${formatCurrency(s.netProfit)}`,
+        onClick: () => toggleStatus(''),
+      },
+      {
+        label: 'Delivered',
+        value: s.delivered,
+        hint: formatKpiCurrency(s.sales),
+        badge: s.count ? formatPercent(delRate) : undefined,
+        badgeTone: 'ok',
+        icon: CheckCircle2,
+        color: '#477A63',
+        active: statusParam === 'delivered',
+        title: `${s.delivered.toLocaleString('en-US')} delivered · ${formatCurrency(s.sales)}`,
+        onClick: () => toggleStatus('delivered'),
+      },
+      {
+        label: 'Pending',
+        value: s.pending,
+        hint: formatKpiCurrency(s.pipeline),
+        badge: s.pending > 0 ? 'Open' : undefined,
+        badgeTone: 'warn',
+        icon: Clock,
+        color: '#B9752F',
+        active: statusParam === 'pending',
+        title: `${s.pending.toLocaleString('en-US')} pending · ${formatCurrency(s.pipeline)}`,
+        onClick: () => toggleStatus('pending'),
+      },
+      {
+        label: 'Returned',
+        value: s.returned,
+        hint: formatKpiCurrency(s.returnedCost),
+        badge: s.count ? formatPercent(retRate) : undefined,
+        badgeTone: retRate > 10 ? 'bad' : 'neutral',
+        icon: RotateCcw,
+        color: '#C94F45',
+        active: statusParam === 'returned',
+        title: `${s.returned.toLocaleString('en-US')} returned · ${formatCurrency(s.returnedCost)} cost`,
+        onClick: () => toggleStatus('returned'),
+      },
+    ]
+  }, [orders, products, params, statusParam, setParams])
 
   // Pending orders have not shipped, so only delivered ones draw down stock.
   function validate(v) {
@@ -104,9 +168,10 @@ export default function OrdersPage() {
 
   return (
     <>
-      <PageHeader title="Orders" subtitle={`${orders.length} orders recorded`}>
+      <PageHeader title="Orders" subtitle={`${formatKpiCount(orders.length)} orders`}>
         <Button onClick={() => setPanel({})}><Plus size={16} strokeWidth={1.75} />Add Order</Button>
       </PageHeader>
+      <PageKPICards items={kpis} />
       <DataTable
         columns={columns}
         rows={rows}

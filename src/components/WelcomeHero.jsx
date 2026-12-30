@@ -29,15 +29,15 @@ export default function WelcomeHero({ onImport }) {
         <div className="max-w-xl">
           <span className="inline-flex items-center gap-1.5 rounded-full bg-accent-soft px-3 py-1 text-[11px] font-semibold text-accent">
             <BarChart3 size={13} strokeWidth={2} />
-            {hasCatalog ? `${products.length} products ready` : 'Ready for your operations data'}
+            {hasCatalog ? `${products.length} products` : 'Get started'}
           </span>
           <h2 className="mt-3 text-[22px] font-semibold tracking-[-0.02em] text-ink">
-            {hasCatalog ? 'Add or import your first orders to unlock analytics' : 'Bring Kestrel Ops to life in one upload'}
+            {hasCatalog ? 'Add your first orders' : 'Import your data'}
           </h2>
           <p className="mt-2 text-[13px] leading-relaxed text-ink2">
             {hasCatalog
-              ? 'Your catalogue is in place. Record an order or upload an orders CSV to populate revenue trends, margin scatter, stock runway, and Pareto charts.'
-              : 'Upload a combined CSV or PDF with Products, Vendors, and Orders — or load the built-in sample dataset to explore both dashboards right away.'}
+              ? 'Record an order or upload a CSV to unlock trends and stock insights.'
+              : 'Upload a CSV or PDF with your catalog and orders, or load sample data.'}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2.5">
